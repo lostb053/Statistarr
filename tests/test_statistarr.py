@@ -235,3 +235,18 @@ def test_web_stats_and_redaction(tmp_path, store):
         assert status["apps"][0]["name"] == "Sonarr"
         assert client.get("/").status_code == 200
         assert client.get("/static/app.js").status_code == 200
+
+
+def test_tray_url_uses_loopback_for_wildcard(tmp_path):
+    from statistarr.tray import local_url
+
+    for host, expected in [
+        ("0.0.0.0", "http://127.0.0.1:9797/"),
+        ("::", "http://127.0.0.1:9797/"),
+        ("", "http://127.0.0.1:9797/"),
+        ("192.168.1.5", "http://192.168.1.5:9797/"),
+        ("::1", "http://[::1]:9797/"),
+        ("nas.local", "http://nas.local:9797/"),
+    ]:
+        cfg = make_config(tmp_path, host=host)
+        assert local_url(cfg) == expected
