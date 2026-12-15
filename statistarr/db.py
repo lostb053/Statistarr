@@ -96,10 +96,12 @@ class Store:
         return row["last_date"] if row else None
 
     def set_cursor(self, app: str, last_date: str) -> None:
+        # Only moves forward, so a slower run (e.g. the CLI beside the service) can't rewind it
         with self._lock, self.conn:
             self.conn.execute(
                 "INSERT INTO cursors (app, last_date) VALUES (?, ?) "
-                "ON CONFLICT(app) DO UPDATE SET last_date = excluded.last_date",
+                "ON CONFLICT(app) DO UPDATE SET last_date = excluded.last_date "
+                "WHERE excluded.last_date > cursors.last_date",
                 (app, last_date),
             )
 

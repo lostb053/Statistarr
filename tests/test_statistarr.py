@@ -481,12 +481,16 @@ def test_redaction_matches_v2_short_name(tmp_path, store):
     arr = FakeArr()
     arr.add("grabbed", "2026-01-01T00:00:00Z", "a", "Secret (API)")
     arr.add("grabbed", "2026-01-01T00:00:00Z", "b", "Hidden (Prowlarr)")
+    arr.add("grabbed", "2026-01-01T00:00:00Z", "c", "Hidden")  # merges with the row above
     config = make_config(tmp_path, redacted=["secret", "Hidden (Prowlarr)"])
     run_sync(config, store, arr)
     app = create_app(config, store, Collector(config, store), run_scheduler=False)
     with TestClient(app) as client:
         data = client.get("/api/stats", params={"redact": "true"}).json()
-    assert {i["name"] for i in data["indexers"]} == {"Redacted 1", "Redacted 2"}
+    assert sorted((i["name"], i["total"]) for i in data["indexers"]) == [
+        ("Redacted 1", 2),
+        ("Redacted 2", 1),
+    ]
 
 
 def test_healthcheck_url_falls_back_without_config(tmp_path, monkeypatch):
@@ -516,3 +520,11 @@ def test_tray_url_uses_loopback_for_wildcard(tmp_path):
     ]:
         cfg = make_config(tmp_path, host=host)
         assert local_url(cfg) == expected
+
+
+def test_cursor_never_moves_back(store):
+    store.set_cursor("Sonarr", "2026-01-02T00:00:00Z")
+    store.set_cursor("Sonarr", "2026-01-01T00:00:00Z")
+    assert store.get_cursor("Sonarr") == "2026-01-02T00:00:00Z"
+    store.set_cursor("Sonarr", "2026-01-03T00:00:00Z")
+    assert store.get_cursor("Sonarr") == "2026-01-03T00:00:00Z"

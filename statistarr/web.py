@@ -43,13 +43,20 @@ def build_stats(
     rows = store.counts(app=app, days=days)
     redacted = {r.lower() for r in config.redacted}
     aliases: dict[str, str] = {}
+    # Decide per shown name, so rows that merge under one name stay merged when redacted.
+    # The full name, the shown name, and v2's form (cut at the first " (") all match.
+    hidden: set[str] = set()
+    if redact:
+        for row in rows:
+            raw = row["indexer"]
+            name = display_name(raw)
+            if {raw.lower(), name.lower(), name.split(" (")[0].lower()} & redacted:
+                hidden.add(name)
 
     def label(raw: str) -> str:
         name = display_name(raw)
-        # The full name, the shown name, and v2's form (cut at the first " (") all match
-        forms = {raw.lower(), name.lower(), name.split(" (")[0].lower()}
-        if redact and forms & redacted:
-            return aliases.setdefault(name.lower(), f"Redacted {len(aliases) + 1}")
+        if name in hidden:
+            return aliases.setdefault(name, f"Redacted {len(aliases) + 1}")
         return name
 
     indexers: dict[str, dict] = {}
