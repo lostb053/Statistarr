@@ -106,7 +106,7 @@ def _int_value(value: object, name: str) -> int:
         raise ConfigError(f"{name} must be a whole number, not {value!r}")
     try:
         return int(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError, OverflowError):
+    except TypeError, ValueError, OverflowError:
         raise ConfigError(f"{name} must be a whole number, not {value!r}") from None
 
 

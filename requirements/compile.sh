@@ -18,7 +18,7 @@ compile() {
         cp "$out" "$target"
     fi
     python -m uv pip compile pyproject.toml "$@" --universal --generate-hashes \
-        --python-version 3.11 --no-header --quiet $extra_args -o "$target"
+        --python-version 3.15 --no-header --quiet $extra_args -o "$target"
     if [ "$mode" = "--check" ] && ! diff -u "$out" "$target"; then
         echo "$out is out of date; run: sh requirements/compile.sh" >&2
         exit 1

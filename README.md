@@ -47,7 +47,7 @@ The database (`statistarr.db`) and log (`statistarr.log`) are kept next to the e
 
 ## 🐍 From source
 
-Python 3.11 or newer.
+Python 3.15 or newer.
 
 ```bash
 pip install .            # or: pip install ".[tray]" for the tray icon
