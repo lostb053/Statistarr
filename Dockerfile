@@ -19,6 +19,6 @@ USER statistarr
 VOLUME /config
 EXPOSE 9797
 HEALTHCHECK --interval=1m --timeout=5s \
-    CMD python -c "import urllib.request; from statistarr.config import load_config; urllib.request.urlopen('http://127.0.0.1:%d/api/status' % load_config().port)"
+    CMD ["python", "-m", "statistarr.healthcheck"]
 ENTRYPOINT ["python", "-m", "statistarr"]
 CMD ["serve"]

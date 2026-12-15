@@ -355,6 +355,13 @@ def test_failure_lookup_ignores_later_regrab(tmp_path, store):
     assert totals(store) == {("Sonarr", "Later"): (1, 0)}
 
 
+def test_replayed_failure_leaves_stored_later_regrab_alone(tmp_path, store):
+    store.record_grab("Sonarr", "d", "Later", "2026-01-05T00:00:00Z")
+    assert not store.record_failure("Sonarr", "d", "2026-01-02T00:00:00Z", "x")
+    assert totals(store) == {("Sonarr", "Later"): (1, 0)}
+    assert store.record_failure("Sonarr", "d", "2026-01-06T00:00:00Z", "x")
+
+
 def test_legacy_import_is_atomic(tmp_path, store):
     path = write_legacy(tmp_path)
     store.conn.execute(
@@ -402,6 +409,45 @@ def test_web_stats_and_redaction(tmp_path, store):
         assert client.post("/api/sync", headers={"X-Statistarr": "sync"}).status_code == 202
         assert client.get("/").status_code == 200
         assert client.get("/static/app.js").status_code == 200
+
+
+def test_second_sync_request_is_not_told_it_started(tmp_path, store):
+    collector = Collector(
+        make_config(tmp_path), store, transport=httpx.MockTransport(FakeArr().handler)
+    )
+
+    async def two_starts():
+        first, second = collector.start(), collector.start()
+        assert second is None
+        await first
+        assert not collector.state.running
+
+    asyncio.run(two_starts())
+
+
+def test_redaction_matches_v2_short_name(tmp_path, store):
+    arr = FakeArr()
+    arr.add("grabbed", "2026-01-01T00:00:00Z", "a", "Secret (API)")
+    config = make_config(tmp_path, redacted=["secret"])
+    run_sync(config, store, arr)
+    app = create_app(config, store, Collector(config, store), run_scheduler=False)
+    with TestClient(app) as client:
+        data = client.get("/api/stats", params={"redact": "true"}).json()
+    assert [i["name"] for i in data["indexers"]] == ["Redacted 1"]
+
+
+def test_healthcheck_port_falls_back_without_config(tmp_path, monkeypatch):
+    from statistarr import healthcheck
+
+    monkeypatch.setenv("STATISTARR_DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("STATISTARR_CONFIG", raising=False)
+    monkeypatch.delenv("STATISTARR_PORT", raising=False)
+    assert healthcheck.port() == 9797
+    monkeypatch.setenv("STATISTARR_PORT", "1234")
+    assert healthcheck.port() == 1234
+    (tmp_path / "config.json").write_text(json.dumps({"port": 5555, "instances": []}))
+    monkeypatch.delenv("STATISTARR_PORT")
+    assert healthcheck.port() == 5555
 
 
 def test_tray_url_uses_loopback_for_wildcard(tmp_path):

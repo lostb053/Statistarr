@@ -160,6 +160,17 @@ class Collector:
         )
         self._lock = asyncio.Lock()
 
+    def start(self) -> asyncio.Task | None:
+        """Start a background fetch, or return None when one is already running.
+
+        ``running`` is set before the task is created, so a second caller in the
+        same event loop sees it and can't be told a fetch started when it didn't.
+        """
+        if self.state.running or self._lock.locked():
+            return None
+        self.state.running = True
+        return asyncio.create_task(self.sync_all())
+
     async def sync_all(self) -> SyncState:
         if self._lock.locked():
             return self.state
@@ -254,4 +265,6 @@ class Collector:
             self.store.record_untracked(app, download_id, date, message)
             return
         self._store_grab(app, grab, legacy_until)
-        self.store.record_failure(app, download_id, date, message)
+        if not self.store.record_failure(app, download_id, date, message):
+            # A later re-grab of the same download is already stored
+            self.store.record_untracked(app, download_id, date, message)

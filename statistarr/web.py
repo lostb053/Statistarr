@@ -45,7 +45,8 @@ def build_stats(
     aliases: dict[str, str] = {}
 
     def label(name: str) -> str:
-        if redact and name.lower() in redacted:
+        # v2 matched the name cut at its first " (", so keep matching that too
+        if redact and (name.lower() in redacted or name.split(" (")[0].lower() in redacted):
             return aliases.setdefault(name.lower(), f"Redacted {len(aliases) + 1}")
         return name
 
@@ -148,9 +149,9 @@ def create_app(
         """
         if x_statistarr != SYNC_HEADER_VALUE:
             raise HTTPException(status_code=403, detail="Missing X-Statistarr header")
-        if collector.state.running:
+        task = collector.start()
+        if task is None:
             return {"started": False, "running": True}
-        task = asyncio.create_task(collector.sync_all())
         background.add(task)
         task.add_done_callback(background.discard)
         return {"started": True, "running": True}

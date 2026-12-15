@@ -134,13 +134,16 @@ class Store:
         failed_at: str,
         message: str,
     ) -> bool:
-        """Mark a known grab as failed. Returns False when the grab is unknown."""
+        """Mark a known grab as failed. Returns False when the grab is unknown.
+
+        A stored grab dated after the failure is a later re-grab and is left alone.
+        """
         with self._lock, self.conn:
             cur = self.conn.execute(
                 "UPDATE grabs SET failed_at = COALESCE(failed_at, ?), "
                 "failure_message = COALESCE(failure_message, ?) "
-                "WHERE app = ? AND download_id = ?",
-                (failed_at, message, app, download_id),
+                "WHERE app = ? AND download_id = ? AND grabbed_at <= ?",
+                (failed_at, message, app, download_id, failed_at),
             )
         return cur.rowcount > 0
 
