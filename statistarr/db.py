@@ -271,16 +271,14 @@ class Store:
                 (row["app"], row["indexer"]),
                 {"app": row["app"], "indexer": row["indexer"], "success": 0, "fail": 0, "moved": 0},
             )
-            entry["success"] += row["success"]
+            # Failed grabs that the imported totals counted as successes move to fail.
+            # The adjustment only comes out of the imported successes, never out of
+            # newly collected ones.
+            entry["success"] += max(0, row["success"] - entry["moved"])
             entry["fail"] += row["fail"]
-        out = []
         for entry in result.values():
-            moved = entry.pop("moved")
-            if not days:
-                # Failed grabs that the imported totals counted as successes
-                entry["success"] = max(0, entry["success"] - moved)
-            out.append(entry)
-        return out
+            del entry["moved"]
+        return list(result.values())
 
     def daily(self, app: str | None = None, days: int = 30) -> list[dict]:
         start = datetime.now(UTC).date() - timedelta(days=days - 1)

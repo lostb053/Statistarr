@@ -328,6 +328,15 @@ def test_snapshot_failure_replay_leaves_older_grab_alone(tmp_path, store):
     assert totals(store) == {("Sonarr", "Idx"): (2, 1)}
 
 
+def test_moved_failure_never_hides_a_new_success(tmp_path, store):
+    # The snapshot had no successes for Idx; an older grab it never saw fails later
+    store.import_legacy([("Sonarr", "Idx", 0, 0)], {"Sonarr": "2026-01-03T00:00:00Z"}, "x")
+    store.record_grab("Sonarr", "old", "Idx", "2026-01-01T00:00:00Z", in_legacy=True)
+    store.record_failure("Sonarr", "old", "2026-01-05T00:00:00Z", "x")
+    store.record_grab("Sonarr", "new", "Idx", "2026-01-06T00:00:00Z")
+    assert totals(store) == {("Sonarr", "Idx"): (1, 1)}
+
+
 def test_legacy_import_is_atomic(tmp_path, store):
     path = write_legacy(tmp_path)
     store.conn.execute(
