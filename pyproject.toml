@@ -17,7 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 tray = ["pystray>=0.19", "pillow>=10"]
-dev = ["pytest>=8", "ruff>=0.8"]
+dev = ["pytest>=8", "ruff>=0.8", "uv>=0.5"]
 
 [project.scripts]
 statistarr = "statistarr.cli:main"
@@ -37,3 +37,4 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]

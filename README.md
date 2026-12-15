@@ -130,10 +130,12 @@ There's no login on the web UI. Keep it on your local network or behind your rev
 ## 🛠 Development
 
 ```bash
-pip install -e ".[dev]"
+pip install --require-hashes --only-binary :all: -r requirements/dev.txt
 pytest
 ruff check . && ruff format --check .
 ```
+
+Dependencies are locked with hashes in `requirements/` (`runtime.txt` for Docker, `build.txt` for the Windows exe, `dev.txt` for CI). Docker and CI install them wheel-only. After changing dependencies in `pyproject.toml`, run `sh requirements/compile.sh`; `sh requirements/compile.sh --upgrade` bumps everything.
 
 ## 🙏 Credits
 
