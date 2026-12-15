@@ -135,7 +135,7 @@ pytest
 ruff check . && ruff format --check .
 ```
 
-Dependencies are locked with hashes in `requirements/` (`runtime.txt` for Docker, `build.txt` for the Windows exe, `dev.txt` for CI). Docker and CI install them wheel-only. After changing dependencies in `pyproject.toml`, run `sh requirements/compile.sh`; `sh requirements/compile.sh --upgrade` bumps everything.
+Dependencies are locked with hashes in `requirements.txt` (runtime, used by Docker) and `requirements/` (`build.txt` for the Windows exe, `dev.txt` for CI). Docker and CI install them wheel-only. After changing dependencies in `pyproject.toml`, run `sh requirements/compile.sh`; `sh requirements/compile.sh --upgrade` bumps everything.
 
 ## 🙏 Credits
 

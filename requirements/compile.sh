@@ -25,6 +25,6 @@ compile() {
     fi
 }
 
-compile requirements/runtime.txt
+compile requirements.txt
 compile requirements/dev.txt --extra dev
 compile requirements/build.txt --extra tray requirements/build.in

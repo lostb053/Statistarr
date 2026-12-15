@@ -9,7 +9,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 # Hash-pinned, wheel-only install of the locked runtime dependencies
-COPY requirements/runtime.txt ./requirements.txt
+COPY requirements.txt ./
 RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r requirements.txt \
     && useradd --uid 1000 --create-home statistarr \
     && mkdir -p /config && chown statistarr /config
