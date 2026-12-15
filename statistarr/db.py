@@ -282,9 +282,10 @@ class Store:
                 {"app": row["app"], "indexer": row["indexer"], "success": 0, "fail": 0, "moved": 0},
             )
             # Failed grabs that the imported totals counted as successes move to fail.
-            # The adjustment only comes out of the imported successes, never out of
-            # newly collected ones.
-            entry["success"] += max(0, row["success"] - entry["moved"])
+            # The adjustment only comes out of the imported successes (never newly
+            # collected ones) and only from a positive figure: v2 counts can already
+            # be negative, and those are kept as they are.
+            entry["success"] += row["success"] - min(entry["moved"], max(0, row["success"]))
             entry["fail"] += row["fail"]
         for entry in result.values():
             del entry["moved"]

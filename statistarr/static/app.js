@@ -305,6 +305,12 @@ function renderStatus(status) {
   select.value = state.app;
 }
 
+function hideIndexerNames() {
+  state.stats = null;
+  $("indexer-chart").replaceChildren();
+  $("indexer-table").tBodies[0]?.replaceChildren();
+}
+
 function render() {
   const { stats, status } = state;
   if (!stats || !status) return;
@@ -397,6 +403,8 @@ function init() {
   $("redact").addEventListener("change", (event) => {
     state.redact = event.target.checked;
     localStorage.setItem("statistarr.redact", state.redact ? "1" : "0");
+    // Don't leave real names on screen while (or if) the redacted data loads
+    if (state.redact) hideIndexerNames();
     loadStats().catch(showLoadError);
   });
   $("sync-btn").addEventListener("click", async () => {

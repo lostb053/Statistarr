@@ -44,16 +44,18 @@ def build_stats(
     redacted = {r.lower() for r in config.redacted}
     aliases: dict[str, str] = {}
 
-    def label(name: str) -> str:
-        # v2 matched the name cut at its first " (", so keep matching that too
-        if redact and (name.lower() in redacted or name.split(" (")[0].lower() in redacted):
+    def label(raw: str) -> str:
+        name = display_name(raw)
+        # The full name, the shown name, and v2's form (cut at the first " (") all match
+        forms = {raw.lower(), name.lower(), name.split(" (")[0].lower()}
+        if redact and forms & redacted:
             return aliases.setdefault(name.lower(), f"Redacted {len(aliases) + 1}")
         return name
 
     indexers: dict[str, dict] = {}
     per_app: dict[str, dict] = {}
     for row in rows:
-        name = label(display_name(row["indexer"]))
+        name = label(row["indexer"])
         entry = indexers.setdefault(name, {"name": name, "success": 0, "fail": 0, "apps": {}})
         entry["success"] += row["success"]
         entry["fail"] += row["fail"]
@@ -95,7 +97,10 @@ def create_app(
             # Same admission as /api/sync: skip this tick if a fetch is already reserved
             task = collector.start()
             if task is not None:
-                await task
+                try:
+                    await task
+                except Exception:  # one bad run (e.g. a locked database) mustn't end the schedule
+                    log.exception("Scheduled fetch failed")
             await asyncio.sleep(config.interval_minutes * 60)
 
     @asynccontextmanager
@@ -161,7 +166,14 @@ def create_app(
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html")
+        # Not embeddable: keeps other sites from framing the dashboard (clickjacking)
+        return FileResponse(
+            STATIC_DIR / "index.html",
+            headers={
+                "X-Frame-Options": "DENY",
+                "Content-Security-Policy": "frame-ancestors 'none'",
+            },
+        )
 
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     return app

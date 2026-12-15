@@ -403,6 +403,7 @@ def test_legacy_file_with_bad_date_or_negative_count(tmp_path, store):
     )
     assert auto_import(store, tmp_path) == 1  # v2 could drive a count below zero
     assert store.get_meta("legacy_imported") == "Stats 2026-01-04T00_00_00Z.json"
+    assert totals(store) == {("Sonarr", "A"): (-1, 3)}  # total 2, as v2 reported
 
 
 def test_quickchart_must_be_an_object(tmp_path):
@@ -455,7 +456,9 @@ def test_web_stats_and_redaction(tmp_path, store):
         assert status["apps"][0]["name"] == "Sonarr"
         assert client.post("/api/sync").status_code == 403
         assert client.post("/api/sync", headers={"X-Statistarr": "sync"}).status_code == 202
-        assert client.get("/").status_code == 200
+        index = client.get("/")
+        assert index.status_code == 200
+        assert index.headers["x-frame-options"] == "DENY"
         assert client.get("/static/app.js").status_code == 200
 
 
@@ -476,12 +479,13 @@ def test_second_sync_request_is_not_told_it_started(tmp_path, store):
 def test_redaction_matches_v2_short_name(tmp_path, store):
     arr = FakeArr()
     arr.add("grabbed", "2026-01-01T00:00:00Z", "a", "Secret (API)")
-    config = make_config(tmp_path, redacted=["secret"])
+    arr.add("grabbed", "2026-01-01T00:00:00Z", "b", "Hidden (Prowlarr)")
+    config = make_config(tmp_path, redacted=["secret", "Hidden (Prowlarr)"])
     run_sync(config, store, arr)
     app = create_app(config, store, Collector(config, store), run_scheduler=False)
     with TestClient(app) as client:
         data = client.get("/api/stats", params={"redact": "true"}).json()
-    assert [i["name"] for i in data["indexers"]] == ["Redacted 1"]
+    assert {i["name"] for i in data["indexers"]} == {"Redacted 1", "Redacted 2"}
 
 
 def test_healthcheck_url_falls_back_without_config(tmp_path, monkeypatch):
