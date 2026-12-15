@@ -1,0 +1,10 @@
+{
+    "instances": [
+        {"name": "Sonarr", "type": "sonarr", "url": "http://localhost:8989", "api_key": "your-sonarr-api-key"},
+        {"name": "Radarr", "type": "radarr", "url": "http://localhost:7878", "api_key": "your-radarr-api-key"}
+    ],
+    "interval_minutes": 60,
+    "redacted": [],
+    "ignored_failure_messages": ["Unpacking failed, disk full"],
+    "port": 9797
+}

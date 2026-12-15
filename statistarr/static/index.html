@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Statistarr</title>
+  <link rel="icon" href="/static/icon.ico">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/static/icon.ico" alt="" width="28" height="28">
+      <h1>Statistarr</h1>
+    </div>
+    <div class="sync">
+      <span id="sync-status" class="muted">Loading…</span>
+      <button id="sync-btn" type="button">Sync now</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="app-errors" class="errors" hidden></div>
+
+    <section class="filters" aria-label="Filters">
+      <div class="segmented" role="group" aria-label="Time range" id="range">
+        <button type="button" data-range="7d">7 days</button>
+        <button type="button" data-range="30d">30 days</button>
+        <button type="button" data-range="90d">90 days</button>
+        <button type="button" data-range="365d">1 year</button>
+        <button type="button" data-range="all">All time</button>
+      </div>
+      <label class="select">
+        <span>App</span>
+        <select id="app-filter"><option value="">All apps</option></select>
+      </label>
+      <label class="toggle" id="redact-wrap" hidden>
+        <input type="checkbox" id="redact">
+        <span>Redact indexers</span>
+      </label>
+    </section>
+
+    <section class="tiles" aria-label="Totals">
+      <div class="tile"><span class="tile-label">Grabs</span><span class="tile-value" id="t-total">–</span></div>
+      <div class="tile"><span class="tile-label">Successful</span><span class="tile-value" id="t-success">–</span></div>
+      <div class="tile"><span class="tile-label">Failed</span><span class="tile-value" id="t-fail">–</span></div>
+      <div class="tile"><span class="tile-label">Failure rate</span><span class="tile-value" id="t-rate">–</span></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Grabs per indexer</h2>
+        <div class="legend">
+          <span><i class="swatch success"></i>Successful</span>
+          <span><i class="swatch fail"></i>Failed</span>
+        </div>
+      </div>
+      <div id="indexer-chart" class="chart"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2 id="daily-title">Grabs per day</h2>
+        <div class="legend">
+          <span><i class="swatch success"></i>Successful</span>
+          <span><i class="swatch fail"></i>Failed</span>
+        </div>
+      </div>
+      <div id="daily-chart" class="chart"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Indexers</h2></div>
+      <div class="table-wrap">
+        <table id="indexer-table">
+          <thead>
+            <tr>
+              <th data-sort="name">Indexer</th>
+              <th data-sort="success" class="num">Successful</th>
+              <th data-sort="fail" class="num">Failed</th>
+              <th data-sort="total" class="num">Total</th>
+              <th data-sort="failure_rate" class="num">Failure rate</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Apps</h2></div>
+      <div class="table-wrap">
+        <table id="app-table">
+          <thead>
+            <tr>
+              <th>App</th><th>Type</th><th class="num">Successful</th><th class="num">Failed</th>
+              <th class="num">Failure rate</th><th>Last sync</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <p id="notes" class="muted notes"></p>
+  </main>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

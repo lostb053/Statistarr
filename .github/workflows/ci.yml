@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install ruff
+      - run: ruff check .
+      - run: ruff format --check .
+      - name: Check dashboard JavaScript syntax
+        run: node --check statistarr/static/app.js
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          tags: statistarr:ci
+
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install ".[tray]" pyinstaller
+      - name: Build Statistarr.exe
+        run: >-
+          pyinstaller --noconfirm --onefile --noconsole --name Statistarr
+          --icon statistarr/static/icon.ico
+          --paths .
+          --add-data "statistarr/static;statistarr/static"
+          --collect-submodules uvicorn
+          --collect-submodules pystray
+          packaging/entry.py
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          Copy-Item config.example.json smoke/config.json
+          $p = Start-Process dist/Statistarr.exe -ArgumentList "--data-dir", "smoke", "serve" -PassThru
+          $ok = $false
+          foreach ($i in 1..30) {
+            Start-Sleep -Seconds 1
+            try { Invoke-RestMethod http://127.0.0.1:9797/api/status | Out-Null; $ok = $true; break } catch {}
+          }
+          Stop-Process -Id $p.Id -Force
+          if (-not $ok) { Get-Content smoke/statistarr.log -ErrorAction SilentlyContinue; exit 1 }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Statistarr-windows
+          path: dist/Statistarr.exe

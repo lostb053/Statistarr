@@ -4,156 +4,141 @@
   <img src="https://github.com/user-attachments/assets/db07eb3e-0a64-464e-a686-e3541412abed" width="300" title="Statistarr"/>
 </p>
 
-A simple Python script to track **failed** and **successful** grabs per indexer. Currently works with **Sonarr** and **Radarr** only.
+Track **successful** and **failed** grabs per indexer across **Sonarr**, **Radarr**, **Lidarr**, **Readarr** and **Whisparr**, with a small web dashboard.
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
-[![Build EXEs and Release](https://github.com/lostb053/Statistarr/actions/workflows/build-and-release.yaml/badge.svg)](https://github.com/lostb053/Statistarr/actions/workflows/build-and-release.yaml)
+[![CI](https://github.com/lostb053/Statistarr/actions/workflows/ci.yml/badge.svg)](https://github.com/lostb053/Statistarr/actions/workflows/ci.yml)
+[![Release](https://github.com/lostb053/Statistarr/actions/workflows/release.yml/badge.svg)](https://github.com/lostb053/Statistarr/actions/workflows/release.yml)
+
+![Dashboard](docs/dashboard.png)
 
 ---
 
-### 🧐 Why?
+## 🧐 Why?
 
-Prowlarr doesn’t track failed grabs, and when you remove movies or shows from Radarr/Sonarr, their associated stats vanish too.  
-Statistarr solves that by:
-
-- Fetching your history via the API  
-- Logging grab stats per indexer  
-- Saving it to a persistent `JSON` file  
+Prowlarr doesn't track failed grabs, and when you remove a movie or show from Radarr or Sonarr, its history (and so its stats) vanishes too.
+Statistarr reads each app's history every hour and keeps every grab in its own database, so your numbers survive cleanups.
 
 > [!Note]
-> Stats may be inaccurate at first, not because the script starts fresh, but because Radarr and Sonarr delete history data for any shows or movies you’ve removed. Once something is gone, so is its history — meaning the script has nothing to track for it. Let the script run continuously from now on, and over time you'll build a more complete picture of how each indexer performs.
+> The apps only keep history for media you still have, so the first sync can't see grabs of things you already removed. Leave Statistarr running and the picture fills in over time.
+
+## ✨ Features
+
+- One dashboard for all your *arr apps: totals, failure rate per indexer, grabs per day, per-app breakdown
+- Time ranges (7 days to all time) and a per-app filter
+- **Redact indexers** toggle for screenshots you want to share
+- Indexers coming from Prowlarr are merged across apps (`Name (Prowlarr)` shows as `Name`)
+- A failure that shows up long after the grab is still matched to the right indexer
+- Runs in **Docker** or as a **Windows app** with a tray icon. Both serve the same web UI.
+- Imports your Statistarr v2 `Stats *.json` file automatically on first start
 
 ---
 
-### ⚙️ How does it work?
+## 🐳 Docker
 
-Honestly? It’s a messy little script mostly written by ChatGPT.  
-It:
+```yaml
+services:
+  statistarr:
+    image: ghcr.io/lostb053/statistarr:latest
+    container_name: statistarr
+    restart: unless-stopped
+    ports:
+      - "9797:9797"
+    volumes:
+      - ./data:/config
+```
 
-1. Calls the `v3/history` API
-2. Filters and processes events
-3. Notes the latest event date
-4. Saves stats in a `JSON` file  
-5. Merges new stats with older ones (so historical data isn’t lost)
+1. Create `./data/config.json` (see [Configuration](#%EF%B8%8F-configuration)).
+2. `docker compose up -d`
+3. Open `http://<host>:9797`.
 
-> **First-time run might take a while** depending on how big your history is.  
-> It's not perfect—bugs may exist. Feel free to open an issue if something breaks.
+The container runs as uid 1000, so `./data` must be writable by that user. Add `user: "<uid>:<gid>"` to the service to run as someone else.
+
+## 🪟 Windows
+
+1. Download `Statistarr.exe` and `config.example.json` from [Releases](https://github.com/lostb053/Statistarr/releases).
+2. Put them in a folder of their own, rename `config.example.json` to `config.json` and fill it in.
+3. Run `Statistarr.exe`. A tray icon appears; click it (or **Open Statistarr**) to open the dashboard at `http://127.0.0.1:9797`.
+
+The database (`statistarr.db`) and log (`statistarr.log`) are kept next to the exe. Add it to your startup apps to keep it running.
+
+> [!Important]
+> PyInstaller executables can trigger antivirus false positives. The exe is built by GitHub Actions from this repository; you can also run from source.
+
+## 🐍 From source
+
+Python 3.11 or newer.
+
+```bash
+pip install .            # or: pip install ".[tray]" for the tray icon
+statistarr serve         # web UI + background fetcher
+statistarr tray          # same, with a tray icon
+statistarr sync          # fetch once and exit
+statistarr --data-dir /path/to/data serve
+```
 
 ---
 
-### 🧰 Setup
+## ⚙️ Configuration
 
+`config.json` in the data folder (`/config` in Docker, the exe's folder on Windows, otherwise the current folder):
 
-**Requirements**
-- Python 3 (tested on `3.13.3`)
-- `pip`
-- Install dependencies:
-
-```
-pip install requests quickchart.io pyinstaller pystray apscheduler psutil
-```
-
-> [!Tip]
-> Keep all script files in one separate directory for smoother execution.
-
-Moving ahead:
-1. Download all the files from `script` folder.
-2. Rename `config.json.example` to `config.json`.
-3. Fill in your API details inside `config.json`.
-
-(Optional)
-To redact specific indexer names for public sharing, edit the json accordingly:
-```
+```json
 {
-    "Statistarr":  ...,
-    "Quickchart": {
-        "redacted": ["Indexer_name", ...]
-    }
+    "instances": [
+        {"name": "Sonarr", "type": "sonarr", "url": "http://localhost:8989", "api_key": "..."},
+        {"name": "Radarr", "type": "radarr", "url": "http://localhost:7878", "api_key": "..."},
+        {"name": "Lidarr", "type": "lidarr", "url": "http://localhost:8686", "api_key": "..."}
+    ],
+    "interval_minutes": 60,
+    "redacted": ["Indexer name to hide"],
+    "ignored_failure_messages": ["Unpacking failed, disk full"],
+    "port": 9797
 }
 ```
 
-4. Build executables using `pyinstaller` or download pre-built executables (Windows only) from [Releases](https://github.com/lostb053/Statistarr/releases) page:
-> Pre-built executables have been created in github actions.
+| Key | Default | Meaning |
+|---|---|---|
+| `instances` | | Your apps. `type` is one of `sonarr`, `radarr`, `lidarr`, `readarr`, `whisparr`; leave it out to detect it. Names must be unique. |
+| `interval_minutes` | `60` | How often to fetch history (minimum 5). |
+| `redacted` | `[]` | Indexers hidden when **Redact indexers** is on. |
+| `ignored_failure_messages` | disk full | Failures with these exact messages aren't the indexer's fault and are skipped. |
+| `host` / `port` | `127.0.0.1` / `9797` | Where the web UI listens. Docker sets the host to `0.0.0.0`. |
 
-```bash
-pyinstaller --onefile --noconsole fetcher.py
-pyinstaller --onefile --noconsole tray.py
-```
-5. Get the executables from `dist` and place them back in parent folder. Clean up extra files from pyinstaller.
-
-> [!Important]
-> PyInstaller executables may trigger false positives in antivirus tools or VirusTotal. This is a known issue and not unique to this project.
-
-6. Run `tray.exe` (or whatever executable you end up with)
-<br><br>
-
-**Expected directory structure:**
-```
-Statistarr/
-|- cchart.py
-|- config.json
-|- fetcher.exe
-|- fetcher.py (optional, helpful for debugging code yourself)
-|- icon.ico
-|- statistarr.py
-|- tray.exe
-|- tray.py (optional, helpful for debugging code yourself)
-|- backup/ (created later by app)
-|- error.log (created later by app)
-|- Stats *.json (created later by app)
-|- untracked.log (created later by app)
-
-```
+Environment variables `STATISTARR_DATA_DIR`, `STATISTARR_CONFIG`, `STATISTARR_HOST` and `STATISTARR_PORT` override these.
 
 > [!Tip]
-> Add tray.exe to startup app.
+> **Upgrading from v2?** Your old `config.json` still works as is. Keep your newest `Stats *.json` (or the `backup/` folder) in the data folder and it's imported on first start; Statistarr then continues from where v2 stopped. Imported totals have no dates, so they only count in the **All time** view.
+
+There's no login on the web UI. Keep it on your local network or behind your reverse proxy's auth, like your other *arr apps.
+
+## 🧮 How grabs are counted
+
+- Every `grabbed` event is one grab, keyed by its download id.
+- A grab is **failed** once a `downloadFailed` event exists for its download id, otherwise it is **successful**.
+- **Failure rate** = failed ÷ (successful + failed).
+- A failure whose grab is no longer in the app's history can't be tied to an indexer; the dashboard shows how many of those there are.
+
+## 🔌 API
+
+- `GET /api/stats?range=7d|30d|90d|365d|all&app=<name>&redact=true`
+- `GET /api/status`
+- `POST /api/sync` starts a fetch now
 
 ---
 
-## 🛠 Script Overview
+## 🛠 Development
 
-- `statistarr.py` – Prints readable output to the terminal.
-- `fetcher.py` – Runs quietly in the background (when used as an app) to fetch history and create JSON dump.
-- `cchart.py` – Uses [QuickChart.io](https://quickchart.io/) to display your collected stats in a simple graph or chart.
-- `tray.py` – Creates tray icon.
-
----
-
-## 📸 Screenshots
-
-### `statistarr.py` Terminal Output
-
-_(Indexers have been blurred to protect the innocent 😭)_
-
-![Screenshot](https://github.com/user-attachments/assets/20787e55-4e36-4f30-9b6e-9a2707eee41c)  
-![Screenshot](https://github.com/user-attachments/assets/add7f0a2-8306-46a9-ab87-429042c48144)
-
-> [!note]
-> **Failure Rate = Failed Grabs ÷ (Successful Grabs + Failed Grabs)**
-
----
-
-### `cchart.py` Graph Output
-
-![Chart](https://github.com/user-attachments/assets/a7824839-d075-46d2-beeb-77f8687d7a37)
-
----
+```bash
+pip install -e ".[dev]"
+pytest
+ruff check . && ruff format --check .
+```
 
 ## 🙏 Credits
 
-- **ChatGPT** – For assembling most of this script
-- **[@typpo](https://github.com/typpo)** – For [quickchart-python](https://github.com/typpo/quickchart-python) library
-- **[@moses-palmer](https://github.com/moses-palmer)** – For [pystray](https://github.com/moses-palmer/pystray) library
-- **[@agronholm](https://github.com/agronholm)** – For [apscheduler](https://github.com/agronholm/apscheduler) library
-- **[@giampaolo](https://github.com/giampaolo)** – For [psutil](https://github.com/giampaolo/psutil) library
-- **[@psf](https://github.com/psf)** – For [requests](https://github.com/psf/requests) library
-- Icon downloaded off [Freepik](https://www.freepik.com), made by [logisstudio1](https://www.freepik.com/author/logisstudio1/icons)
-
----
-
-## 🤷 The Code is Bad?
-
-You're probably right.  
-I’m just a biotech student fiddling around—this isn’t meant to be elegant or production-grade. But hey, if it helps you track bad indexers, mission accomplished.
+- [FastAPI](https://github.com/fastapi/fastapi), [Uvicorn](https://github.com/encode/uvicorn) and [HTTPX](https://github.com/encode/httpx)
+- **[@moses-palmer](https://github.com/moses-palmer)** for [pystray](https://github.com/moses-palmer/pystray)
+- Icon from [Freepik](https://www.freepik.com), made by [logisstudio1](https://www.freepik.com/author/logisstudio1/icons)
 
 Feel free to open issues, submit PRs, or fork and improve!
