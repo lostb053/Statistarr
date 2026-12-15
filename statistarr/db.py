@@ -145,6 +145,11 @@ class Store:
                 "WHERE app = ? AND download_id = ? AND grabbed_at <= ?",
                 (failed_at, message, app, download_id, failed_at),
             )
+            if cur.rowcount:
+                self.conn.execute(
+                    "DELETE FROM untracked WHERE app = ? AND download_id = ? AND failed_at = ?",
+                    (app, download_id, failed_at),
+                )
         return cur.rowcount > 0
 
     def record_snapshot_failure(

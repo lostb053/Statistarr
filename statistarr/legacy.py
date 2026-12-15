@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from datetime import datetime
 from pathlib import Path
 
 from .db import Store
@@ -40,10 +41,17 @@ MAX_COUNT = 2**63 - 1  # SQLite INTEGER
 
 
 def _count(value: object) -> int:
-    """A v2 success/fail count: a whole, non-negative number that fits SQLite."""
+    """A v2 success/fail count: a whole number that fits SQLite.
+
+    v2 moved a success to a failure on a late failure, so a count can go negative.
+    """
     if isinstance(value, float) and value.is_integer():
         value = int(value)
-    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_COUNT:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or not -MAX_COUNT <= value <= MAX_COUNT
+    ):
         raise ValueError(f"bad count {value!r}")
     return value
 
@@ -59,6 +67,10 @@ def import_file(store: Store, path: Path) -> int:
     if not match:
         raise LegacyImportError(f"{path.name} is not a 'Stats <date>.json' file")
     last_date = match["date"].replace("_", ":")
+    try:
+        datetime.fromisoformat(last_date.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise LegacyFileError(f"{path.name} has no valid date in its name") from exc
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         rows = [

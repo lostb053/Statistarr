@@ -130,7 +130,10 @@ def parse_config(raw: dict, data_dir: Path) -> Config:
     raw_instances = raw.get("instances", raw.get("Statistarr", []))
     redacted = raw.get("redacted")
     if redacted is None:
-        redacted = (raw.get("Quickchart") or {}).get("redacted", [])
+        quickchart = raw.get("Quickchart") or {}
+        if not isinstance(quickchart, dict):
+            raise ConfigError("'Quickchart' must be an object")
+        redacted = quickchart.get("redacted", [])
     if not isinstance(raw_instances, list):
         raise ConfigError("'instances' must be a list")
 

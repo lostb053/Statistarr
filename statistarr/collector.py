@@ -63,15 +63,19 @@ class ArrClient:
                 url, params=params, headers={"X-Api-Key": self.instance.api_key}
             )
         except httpx.HTTPError as exc:
-            raise SyncError(f"Could not reach {self.instance.base_url}: {exc}") from exc
+            # Details (URL, host) go to the log only; the status API is less private
+            log.warning("Request to %s failed: %s", url, exc)
+            raise SyncError(f"Could not reach the app ({type(exc).__name__})") from exc
+        # Only the API path is shown, never the configured host or its credentials
+        path = httpx.URL(url).path
         if resp.status_code == 401:
             raise SyncError("API key was rejected (401)")
         if resp.status_code != 200:
-            raise SyncError(f"{url} returned HTTP {resp.status_code}")
+            raise SyncError(f"{path} returned HTTP {resp.status_code}")
         try:
             return resp.json()
         except ValueError as exc:
-            raise SyncError(f"{url} did not return JSON") from exc
+            raise SyncError(f"{path} did not return JSON") from exc
 
     async def detect_kind(self) -> str:
         if self.kind:
@@ -227,7 +231,9 @@ class Collector:
             self.store.set_cursor(app, newest)
         return len(records)
 
-    def _store_grab(self, app: str, record: dict, legacy_until: str | None) -> None:
+    def _store_grab(
+        self, app: str, record: dict, legacy_until: str | None, forget: bool = True
+    ) -> None:
         # Some download clients give no id; the history row id keeps the grab unique
         download_id = record.get("downloadId") or f"history:{record.get('id')}"
         date = record.get("date", "")
@@ -239,7 +245,8 @@ class Collector:
             record.get("sourceTitle"),
             in_legacy=bool(legacy_until and date <= legacy_until),
         )
-        self.store.forget_untracked(app, download_id, date)
+        if forget:
+            self.store.forget_untracked(app, download_id, date)
 
     def _store_counted_failure(self, app: str, record: dict, legacy_until: str) -> None:
         """A failure at the v2 snapshot date, which v2 already counted."""
@@ -264,7 +271,8 @@ class Collector:
         if grab is None:
             self.store.record_untracked(app, download_id, date, message)
             return
-        self._store_grab(app, grab, legacy_until)
+        # record_failure clears this failure's unmatched entry in the same transaction
+        self._store_grab(app, grab, legacy_until, forget=False)
         if not self.store.record_failure(app, download_id, date, message):
             # A later re-grab of the same download is already stored
             self.store.record_untracked(app, download_id, date, message)

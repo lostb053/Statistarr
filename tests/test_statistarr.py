@@ -396,6 +396,20 @@ def test_bad_legacy_count_falls_back(tmp_path, store):
     assert auto_import(store, tmp_path) == 2
 
 
+def test_legacy_file_with_bad_date_or_negative_count(tmp_path, store):
+    (tmp_path / "Stats not-a-date.json").write_text(json.dumps({"Sonarr": {}}))
+    (tmp_path / "Stats 2026-01-04T00_00_00Z.json").write_text(
+        json.dumps({"Sonarr": {"A": {"success": -1, "fail": 3}}})
+    )
+    assert auto_import(store, tmp_path) == 1  # v2 could drive a count below zero
+    assert store.get_meta("legacy_imported") == "Stats 2026-01-04T00_00_00Z.json"
+
+
+def test_quickchart_must_be_an_object(tmp_path):
+    with pytest.raises(ConfigError, match="Quickchart"):
+        parse_config({"Statistarr": [], "Quickchart": "x"}, tmp_path)
+
+
 def test_legacy_import_is_atomic(tmp_path, store):
     path = write_legacy(tmp_path)
     store.conn.execute(
