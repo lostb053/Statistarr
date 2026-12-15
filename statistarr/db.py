@@ -7,7 +7,9 @@ survive the *arr apps deleting their own history.
 Counts imported from v2 ``Stats *.json`` files have no dates, so they live in
 ``legacy_counts`` and only show up in the all-time view. A grab older than the
 import that fails later was counted as a success in those totals; it is stored
-with ``in_legacy = 1`` so the stats move it from success to fail.
+with ``in_legacy = 1`` so the stats move it from success to fail. A grab whose
+failure the totals already counted as a failure is stored with ``in_legacy = 2``;
+both still count normally in date ranges and the daily chart.
 """
 
 from __future__ import annotations
@@ -125,14 +127,26 @@ class Store:
                 (app, download_id, indexer, title, grabbed_at, int(in_legacy)),
             )
 
-    def record_failure(self, app: str, download_id: str, failed_at: str, message: str) -> bool:
-        """Mark a known grab as failed. Returns False when the grab is unknown."""
+    def record_failure(
+        self,
+        app: str,
+        download_id: str,
+        failed_at: str,
+        message: str,
+        counted_in_legacy: bool = False,
+    ) -> bool:
+        """Mark a known grab as failed. Returns False when the grab is unknown.
+
+        ``counted_in_legacy`` marks a failure that the v2 totals already counted as a
+        failure (``in_legacy = 2``), so all-time stats don't count it again.
+        """
         with self._lock, self.conn:
             cur = self.conn.execute(
                 "UPDATE grabs SET failed_at = COALESCE(failed_at, ?), "
-                "failure_message = COALESCE(failure_message, ?) "
+                "failure_message = COALESCE(failure_message, ?), "
+                "in_legacy = CASE WHEN ? AND in_legacy = 1 THEN 2 ELSE in_legacy END "
                 "WHERE app = ? AND download_id = ?",
-                (failed_at, message, app, download_id),
+                (failed_at, message, int(counted_in_legacy), app, download_id),
             )
         return cur.rowcount > 0
 
@@ -208,7 +222,7 @@ class Store:
                 """
                 SELECT app, indexer,
                        SUM(failed_at IS NULL AND (in_legacy = 0 OR :since IS NOT NULL)) AS success,
-                       SUM(failed_at IS NOT NULL) AS fail,
+                       SUM(failed_at IS NOT NULL AND (in_legacy < 2 OR :since IS NOT NULL)) AS fail,
                        SUM(failed_at IS NOT NULL AND in_legacy = 1) AS moved
                 FROM grabs
                 WHERE (:app IS NULL OR app = :app) AND (:since IS NULL OR grabbed_at >= :since)

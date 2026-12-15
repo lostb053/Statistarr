@@ -235,6 +235,18 @@ def test_failure_at_snapshot_date_is_not_replayed(tmp_path, store):
     assert totals(store)[("Sonarr", "Idx")] == (3, 0)
 
 
+def test_grab_and_failure_at_snapshot_date(tmp_path, store):
+    write_legacy(tmp_path)
+    auto_import(store, tmp_path)
+    arr = FakeArr()
+    arr.add("grabbed", "2026-01-03T00:00:00Z", "both", "Idx")
+    arr.add("downloadFailed", "2026-01-03T00:00:00Z", "both", message="x")
+    run_sync(make_config(tmp_path), store, arr)
+    run_sync(make_config(tmp_path), store, arr)
+    assert totals(store)[("Sonarr", "Idx")] == (3, 0)  # v2 counted it already
+    assert totals(store, days=100000) == {("Sonarr", "Idx"): (0, 1)}
+
+
 def test_late_failure_finds_grab_behind_many_failures(tmp_path, store):
     write_legacy(tmp_path)
     auto_import(store, tmp_path)
@@ -310,6 +322,8 @@ def test_web_stats_and_redaction(tmp_path, store):
         assert client.get("/api/stats", params={"range": "bogus"}).status_code == 422
         status = client.get("/api/status").json()
         assert status["apps"][0]["name"] == "Sonarr"
+        assert client.post("/api/sync").status_code == 403
+        assert client.post("/api/sync", headers={"X-Statistarr": "sync"}).status_code == 202
         assert client.get("/").status_code == 200
         assert client.get("/static/app.js").status_code == 200
 

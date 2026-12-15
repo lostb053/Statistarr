@@ -403,7 +403,7 @@ function init() {
     $("sync-btn").disabled = true;
     $("sync-status").textContent = "Syncing…";
     try {
-      await getJson("/api/sync", { method: "POST" });
+      await getJson("/api/sync", { method: "POST", headers: { "X-Statistarr": "sync" } });
       pollWhileSyncing();
     } catch (error) {
       showLoadError(error);

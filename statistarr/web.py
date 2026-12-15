@@ -7,7 +7,7 @@ import logging
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -15,6 +15,8 @@ from . import __version__
 from .collector import Collector
 from .config import Config
 from .db import Store
+
+SYNC_HEADER_VALUE = "sync"
 
 log = logging.getLogger(__name__)
 
@@ -138,8 +140,14 @@ def create_app(
     background: set[asyncio.Task] = set()
 
     @app.post("/api/sync", status_code=202)
-    async def sync_now() -> dict:
-        """Start a fetch; ``started`` is false when one is already running."""
+    async def sync_now(x_statistarr: str | None = Header(default=None)) -> dict:
+        """Start a fetch; ``started`` is false when one is already running.
+
+        The custom header can't be sent cross-site without a CORS preflight, which
+        this app never grants, so other web pages can't start fetches.
+        """
+        if x_statistarr != SYNC_HEADER_VALUE:
+            raise HTTPException(status_code=403, detail="Missing X-Statistarr header")
         if collector.state.running:
             return {"started": False, "running": True}
         task = asyncio.create_task(collector.sync_all())

@@ -56,7 +56,7 @@ def run_tray(config: Config, server) -> int:
 
     def sync_now(_icon=None, _item=None) -> None:
         try:
-            httpx.post(f"{url}api/sync", timeout=10)
+            httpx.post(f"{url}api/sync", headers={"X-Statistarr": "sync"}, timeout=10)
         except httpx.HTTPError as exc:
             log.warning("Could not start a sync: %s", exc)
 

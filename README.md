@@ -123,7 +123,7 @@ There's no login on the web UI. Keep it on your local network or behind your rev
 
 - `GET /api/stats?range=7d|30d|90d|365d|all&app=<name>&redact=true`
 - `GET /api/status`
-- `POST /api/sync` starts a fetch now
+- `POST /api/sync` starts a fetch now (send the header `X-Statistarr: sync`)
 
 ---
 
