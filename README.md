@@ -108,7 +108,7 @@ statistarr --data-dir /path/to/data serve
 Environment variables `STATISTARR_DATA_DIR`, `STATISTARR_CONFIG`, `STATISTARR_HOST` and `STATISTARR_PORT` override these.
 
 > [!Tip]
-> **Upgrading from v2?** Stop the old v2 fetcher first, so its last `Stats *.json` is complete and no new one appears mid-import. Your old `config.json` still works as is. Keep your newest `Stats *.json` (or the `backup/` folder) in the data folder and it's imported on first start; Statistarr then continues from where v2 stopped. If the newest file is damaged, the next newest one is used; if none can be read, Statistarr stops with an error instead of starting without your old totals. Imported totals have no dates, so they only count in the **All time** view.
+> **Upgrading from v2?** Stop the old v2 fetcher first, so its last `Stats *.json` is complete and no new one appears mid-import. Before the first start, check that the newest `Stats *.json` opens as valid JSON (a stop in the middle of a write can leave it cut short or missing); afterwards the log line `Imported N indexer totals from Stats <date>.json` tells you which file was used. Your old `config.json` still works as is. Keep your newest `Stats *.json` (or the `backup/` folder) in the data folder and it's imported on first start; Statistarr then continues from where v2 stopped. If the newest file is damaged, the next newest one is used; if none can be read, Statistarr stops with an error instead of starting without your old totals. Imported totals have no dates, so they only count in the **All time** view.
 
 There's no login on the web UI. Keep it on your local network or behind your reverse proxy's auth, like your other *arr apps.
 
