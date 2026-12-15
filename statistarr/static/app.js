@@ -320,9 +320,20 @@ function render() {
 }
 
 // --- data ------------------------------------------------------------------
+async function getJson(url, options) {
+  const res = await fetch(url, options);
+  if (!res.ok) throw new Error(`${url} returned HTTP ${res.status}`);
+  return res.json();
+}
+
+function showLoadError(error) {
+  console.error(error);
+  $("sync-status").textContent = "Can't reach Statistarr";
+  $("sync-btn").disabled = false;
+}
+
 async function loadStatus() {
-  const res = await fetch("/api/status");
-  state.status = await res.json();
+  state.status = await getJson("/api/status");
   renderStatus(state.status);
   return state.status;
 }
@@ -330,8 +341,7 @@ async function loadStatus() {
 async function loadStats() {
   const params = new URLSearchParams({ range: state.range, redact: state.redact ? "true" : "false" });
   if (state.app) params.set("app", state.app);
-  const res = await fetch(`/api/stats?${params}`);
-  state.stats = await res.json();
+  state.stats = await getJson(`/api/stats?${params}`);
   render();
 }
 
@@ -345,9 +355,13 @@ let pollTimer = null;
 function pollWhileSyncing() {
   clearTimeout(pollTimer);
   pollTimer = setTimeout(async () => {
-    const status = await loadStatus();
-    if (status.running) pollWhileSyncing();
-    else loadStats();
+    try {
+      const status = await loadStatus();
+      if (status.running) pollWhileSyncing();
+      else await loadStats();
+    } catch (error) {
+      showLoadError(error);
+    }
   }, 1500);
 }
 
@@ -367,23 +381,27 @@ function init() {
     state.range = button.dataset.range;
     localStorage.setItem("statistarr.range", state.range);
     syncRangeButtons();
-    loadStats();
+    loadStats().catch(showLoadError);
   });
   $("app-filter").addEventListener("change", (event) => {
     state.app = event.target.value;
     localStorage.setItem("statistarr.app", state.app);
-    loadStats();
+    loadStats().catch(showLoadError);
   });
   $("redact").addEventListener("change", (event) => {
     state.redact = event.target.checked;
     localStorage.setItem("statistarr.redact", state.redact ? "1" : "0");
-    loadStats();
+    loadStats().catch(showLoadError);
   });
   $("sync-btn").addEventListener("click", async () => {
     $("sync-btn").disabled = true;
     $("sync-status").textContent = "Syncing…";
-    await fetch("/api/sync", { method: "POST" });
-    pollWhileSyncing();
+    try {
+      await getJson("/api/sync", { method: "POST" });
+      pollWhileSyncing();
+    } catch (error) {
+      showLoadError(error);
+    }
   });
   for (const th of document.querySelectorAll("#indexer-table th[data-sort]")) {
     th.addEventListener("click", () => {
@@ -399,10 +417,12 @@ function init() {
     resizeTimer = setTimeout(render, 150);
   });
 
-  refresh().then(() => {
-    if (state.status.running) pollWhileSyncing();
-  });
-  setInterval(refresh, 5 * 60 * 1000);
+  refresh()
+    .then(() => {
+      if (state.status.running) pollWhileSyncing();
+    })
+    .catch(showLoadError);
+  setInterval(() => refresh().catch(showLoadError), 5 * 60 * 1000);
 }
 
 init();

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
@@ -20,12 +19,14 @@ from .db import Store
 log = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).parent / "static"
-PROWLARR_SUFFIX = re.compile(r"\s*\(Prowlarr\)$", re.IGNORECASE)
+PROWLARR_SUFFIX = "(prowlarr)"
 RANGES = {"7d": 7, "30d": 30, "90d": 90, "365d": 365, "all": None}
 
 
 def display_name(indexer: str) -> str:
-    return PROWLARR_SUFFIX.sub("", indexer).strip() or indexer
+    if indexer.lower().endswith(PROWLARR_SUFFIX):
+        return indexer[: -len(PROWLARR_SUFFIX)].strip() or indexer
+    return indexer
 
 
 def failure_rate(success: int, fail: int) -> float:
@@ -94,11 +95,13 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         task = asyncio.create_task(scheduler()) if run_scheduler else None
-        yield
-        if task:
-            task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
+        try:
+            yield
+        finally:
+            if task:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
 
     app = FastAPI(title="Statistarr", version=__version__, lifespan=lifespan, docs_url=None)
 
