@@ -202,7 +202,7 @@ class Collector:
             if record.get("eventType") == GRABBED:
                 self._store_grab(app, record, legacy_until)
             elif legacy_until and record.get("date", "") <= legacy_until:
-                self._store_counted_failure(app, record)
+                self._store_counted_failure(app, record, legacy_until)
             elif record.get("downloadId"):
                 await self._store_failure(app, record, client, legacy_until)
         newest = max(r.get("date", "") for r in records)
@@ -224,16 +224,12 @@ class Collector:
         )
         self.store.forget_untracked(app, download_id)
 
-    def _store_counted_failure(self, app: str, record: dict) -> None:
-        """A failure at the v2 snapshot date, which v2 already counted.
-
-        Only a grab from the same batch is marked (v2 counted the pair as a failure);
-        an older grab is left alone, as v2 left it, so nothing is counted twice.
-        """
+    def _store_counted_failure(self, app: str, record: dict, legacy_until: str) -> None:
+        """A failure at the v2 snapshot date, which v2 already counted."""
         message = str((record.get("data") or {}).get("message") or "")
         if record.get("downloadId") and message not in self.config.ignored_failure_messages:
-            self.store.record_failure(
-                app, record["downloadId"], record.get("date", ""), message, counted_in_legacy=True
+            self.store.record_snapshot_failure(
+                app, record["downloadId"], record.get("date", ""), message, legacy_until
             )
 
     async def _store_failure(

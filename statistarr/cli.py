@@ -106,9 +106,6 @@ def cmd_import(data_dir: Path, path: Path) -> int:
 
     data_dir.mkdir(parents=True, exist_ok=True)
     store = Store(data_dir / "statistarr.db")
-    if store.get_meta("legacy_imported"):
-        print(f"Already imported {store.get_meta('legacy_imported')}; not importing twice.")
-        return 1
     try:
         count = import_file(store, path)
     except LegacyImportError as exc:

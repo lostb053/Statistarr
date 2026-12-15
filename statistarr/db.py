@@ -133,22 +133,34 @@ class Store:
         download_id: str,
         failed_at: str,
         message: str,
-        counted_in_legacy: bool = False,
     ) -> bool:
-        """Mark a known grab as failed. Returns False when the grab is unknown.
-
-        ``counted_in_legacy`` marks a failure that the v2 totals already counted as a
-        failure (``in_legacy = 2``), so all-time stats don't count it again.
-        """
+        """Mark a known grab as failed. Returns False when the grab is unknown."""
         with self._lock, self.conn:
             cur = self.conn.execute(
                 "UPDATE grabs SET failed_at = COALESCE(failed_at, ?), "
-                "failure_message = COALESCE(failure_message, ?), "
-                "in_legacy = CASE WHEN ? AND in_legacy = 1 THEN 2 ELSE in_legacy END "
+                "failure_message = COALESCE(failure_message, ?) "
                 "WHERE app = ? AND download_id = ?",
-                (failed_at, message, int(counted_in_legacy), app, download_id),
+                (failed_at, message, app, download_id),
             )
         return cur.rowcount > 0
+
+    def record_snapshot_failure(
+        self, app: str, download_id: str, failed_at: str, message: str, snapshot_date: str
+    ) -> None:
+        """A failure at the v2 snapshot date, which the v2 totals counted as a failure.
+
+        Only a grab from the snapshot's own batch (grabbed at the snapshot date) is
+        touched: it is marked failed with ``in_legacy = 2`` so all-time stats don't
+        count it again. Older grabs keep ``in_legacy = 1``, as v2 left them.
+        """
+        with self._lock, self.conn:
+            self.conn.execute(
+                "UPDATE grabs SET failed_at = COALESCE(failed_at, ?), "
+                "failure_message = COALESCE(failure_message, ?), "
+                "in_legacy = CASE WHEN in_legacy = 1 THEN 2 ELSE in_legacy END "
+                "WHERE app = ? AND download_id = ? AND grabbed_at >= ?",
+                (failed_at, message, app, download_id, snapshot_date),
+            )
 
     def record_untracked(self, app: str, download_id: str, failed_at: str, message: str) -> None:
         with self._lock, self.conn:
@@ -181,16 +193,20 @@ class Store:
     ) -> bool:
         """Store imported totals, cursors and markers in one transaction.
 
-        The empty-database check runs inside the same write-locked transaction, so a
-        second process or a running collector can't slip in between. Returns False,
-        storing nothing, when the database already has stats.
+        Only a database that has never started is accepted (no stats and no import
+        marker; the server writes the marker before it first collects). The check runs
+        inside the same write-locked transaction, so a second process or a starting
+        collector can't slip in between. Returns False, storing nothing, otherwise.
 
         An app's cursor is only set when it has none, so collection continues where
         v2 stopped instead of counting its history twice.
         """
         with self._lock, self.conn:
             self.conn.execute("BEGIN IMMEDIATE")
-            if self.conn.execute(self._COLLECTED_SQL).fetchone()["n"]:
+            started = self.conn.execute(
+                "SELECT 1 FROM meta WHERE key = 'legacy_imported'"
+            ).fetchone()
+            if started or self.conn.execute(self._COLLECTED_SQL).fetchone()["n"]:
                 return False
             self.conn.executemany(
                 "INSERT INTO legacy_counts (app, indexer, success, fail) VALUES (?, ?, ?, ?) "

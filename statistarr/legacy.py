@@ -52,7 +52,8 @@ def import_file(store: Store, path: Path) -> int:
             rows.append((app, indexer, int(counts.get("success", 0)), int(counts.get("fail", 0))))
     if not store.import_legacy(rows, dict.fromkeys(data, last_date), path.name):
         raise LegacyImportError(
-            "The database already has stats; import a v2 file only into a new database."
+            "This database has already been used; import a v2 file only into a new "
+            "database, before Statistarr's first start."
         )
     log.info("Imported %d indexer totals from %s", len(rows), path.name)
     return len(rows)

@@ -81,7 +81,8 @@ def default_data_dir() -> Path:
 def _parse_instance(raw: dict, index: int) -> Instance:
     if not isinstance(raw, dict):
         raise ConfigError(f"Instance #{index + 1} must be an object")
-    missing = [k for k in ("url", "api_key") if not raw.get(k)]
+    # The name is the app's identity in the database, so it must be stable and explicit
+    missing = [k for k in ("name", "url", "api_key") if not raw.get(k)]
     if missing:
         raise ConfigError(f"Instance #{index + 1} is missing {', '.join(missing)}")
     kind = raw.get("type") or raw.get("kind")
@@ -93,7 +94,7 @@ def _parse_instance(raw: dict, index: int) -> Instance:
                 f"expected one of {', '.join(API_VERSIONS)}"
             )
     return Instance(
-        name=str(raw.get("name") or f"App {index + 1}"),
+        name=str(raw["name"]),
         url=str(raw["url"]),
         api_key=str(raw["api_key"]),
         kind=kind,

@@ -108,6 +108,8 @@ def test_rejects_duplicate_names_and_unknown_type(tmp_path):
         parse_config({"instances": [{**inst, "type": "prowlarr"}]}, tmp_path)
     with pytest.raises(ConfigError, match="api_key"):
         parse_config({"instances": [{"url": "http://a"}]}, tmp_path)
+    with pytest.raises(ConfigError, match="name"):
+        parse_config({"instances": [{"url": "http://a", "api_key": "k"}]}, tmp_path)
 
 
 def test_invalid_values_raise_config_error(tmp_path, monkeypatch):
@@ -287,7 +289,7 @@ def test_window_counts_match_daily_for_legacy_dated_grab(tmp_path, store):
 def test_legacy_import_refuses_collected_database(tmp_path, store):
     path = write_legacy(tmp_path)
     store.record_grab("Sonarr", "x", "Idx", "2026-01-01T00:00:00Z")
-    with pytest.raises(LegacyImportError, match="already has stats"):
+    with pytest.raises(LegacyImportError, match="already been used"):
         import_file(store, path)
     assert not store.has_legacy()
     assert store.get_cursor("Sonarr") is None
@@ -305,6 +307,25 @@ def test_legacy_import_checks_inside_its_transaction(tmp_path, store):
         assert not store.has_legacy()
     finally:
         other.close()
+
+
+def test_legacy_import_refused_after_first_start(tmp_path, store):
+    path = write_legacy(tmp_path, "2026-01-01T00_00_00Z")
+    assert auto_import(store, tmp_path / "empty") == 0  # started without a snapshot
+    with pytest.raises(LegacyImportError):
+        import_file(store, path)
+    assert not store.has_legacy()
+
+
+def test_snapshot_failure_replay_leaves_older_grab_alone(tmp_path, store):
+    store.import_legacy([("Sonarr", "Idx", 3, 0)], {"Sonarr": "2026-01-03T00:00:00Z"}, "x")
+    # An older grab recovered by a later failure: v2 counted it as a success
+    store.record_grab("Sonarr", "old", "Idx", "2026-01-01T00:00:00Z", in_legacy=True)
+    store.record_failure("Sonarr", "old", "2026-01-05T00:00:00Z", "x")
+    store.record_snapshot_failure(
+        "Sonarr", "old", "2026-01-03T00:00:00Z", "x", "2026-01-03T00:00:00Z"
+    )
+    assert totals(store) == {("Sonarr", "Idx"): (2, 1)}
 
 
 def test_legacy_import_is_atomic(tmp_path, store):
