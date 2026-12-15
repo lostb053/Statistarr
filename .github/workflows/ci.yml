@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: pip install --require-hashes --only-binary :all: -r requirements/dev.txt
+      - run: 'pip install --require-hashes --only-binary :all: -r requirements/dev.txt'
       - run: ruff check .
       - run: ruff format --check .
       - name: Check dashboard JavaScript syntax
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install --require-hashes --only-binary :all: -r requirements/dev.txt
+      - run: 'pip install --require-hashes --only-binary :all: -r requirements/dev.txt'
       - run: pytest -q
 
   lockfiles:
@@ -42,7 +42,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: pip install --require-hashes --only-binary :all: -r requirements/dev.txt
+      - run: 'pip install --require-hashes --only-binary :all: -r requirements/dev.txt'
       - name: Check the lockfiles match pyproject.toml
         run: sh requirements/compile.sh --check
 
@@ -64,7 +64,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: pip install --require-hashes --only-binary :all: -r requirements/build.txt
+      - run: 'pip install --require-hashes --only-binary :all: -r requirements/build.txt'
       - name: Build Statistarr.exe
         run: >-
           pyinstaller --noconfirm --onefile --noconsole --name Statistarr
