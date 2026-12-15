@@ -307,6 +307,8 @@ function renderStatus(status) {
 
 function hideIndexerNames() {
   state.stats = null;
+  hideTooltip();
+  tooltip.replaceChildren();
   $("indexer-chart").replaceChildren();
   $("indexer-table").tBodies[0]?.replaceChildren();
 }

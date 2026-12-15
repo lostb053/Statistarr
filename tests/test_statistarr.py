@@ -459,6 +459,7 @@ def test_web_stats_and_redaction(tmp_path, store):
         index = client.get("/")
         assert index.status_code == 200
         assert index.headers["x-frame-options"] == "DENY"
+        assert client.get("/static/index.html").headers["x-frame-options"] == "DENY"
         assert client.get("/static/app.js").status_code == 200
 
 

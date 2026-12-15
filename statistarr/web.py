@@ -164,16 +164,17 @@ def create_app(
         task.add_done_callback(background.discard)
         return {"started": True, "running": True}
 
+    @app.middleware("http")
+    async def no_framing(request, call_next):
+        # Not embeddable, wherever the page is served from (clickjacking)
+        response = await call_next(request)
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+        return response
+
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
-        # Not embeddable: keeps other sites from framing the dashboard (clickjacking)
-        return FileResponse(
-            STATIC_DIR / "index.html",
-            headers={
-                "X-Frame-Options": "DENY",
-                "Content-Security-Policy": "frame-ancestors 'none'",
-            },
-        )
+        return FileResponse(STATIC_DIR / "index.html")
 
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     return app
