@@ -1,0 +1,10 @@
+.git
+.github
+.venv
+venv
+data
+tests
+packaging
+**/__pycache__
+*.db
+config.json
