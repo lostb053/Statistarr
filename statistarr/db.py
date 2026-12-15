@@ -173,10 +173,12 @@ class Store:
                 (app, download_id, failed_at, message),
             )
 
-    def forget_untracked(self, app: str, download_id: str) -> None:
+    def forget_untracked(self, app: str, download_id: str, grabbed_at: str) -> None:
+        """Drop an unmatched failure that this grab explains (it failed after the grab)."""
         with self._lock, self.conn:
             self.conn.execute(
-                "DELETE FROM untracked WHERE app = ? AND download_id = ?", (app, download_id)
+                "DELETE FROM untracked WHERE app = ? AND download_id = ? AND failed_at >= ?",
+                (app, download_id, grabbed_at),
             )
 
     # --- legacy import ---------------------------------------------------

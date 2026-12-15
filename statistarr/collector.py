@@ -239,7 +239,7 @@ class Collector:
             record.get("sourceTitle"),
             in_legacy=bool(legacy_until and date <= legacy_until),
         )
-        self.store.forget_untracked(app, download_id)
+        self.store.forget_untracked(app, download_id, date)
 
     def _store_counted_failure(self, app: str, record: dict, legacy_until: str) -> None:
         """A failure at the v2 snapshot date, which v2 already counted."""

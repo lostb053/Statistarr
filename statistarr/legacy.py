@@ -19,19 +19,21 @@ log = logging.getLogger(__name__)
 STATS_NAME = re.compile(r"^Stats (?P<date>.+)\.json$")
 
 
-def find_legacy_file(data_dir: Path) -> Path | None:
-    """The newest Stats file in the data folder, or else in its backup folder."""
+def legacy_files(data_dir: Path) -> list[Path]:
+    """Stats files to try: the data folder's newest first, then the backup folder's."""
+    found: list[Path] = []
     for folder in (data_dir, data_dir / "backup"):
-        if not folder.is_dir():
-            continue
-        files = sorted(p for p in folder.iterdir() if STATS_NAME.match(p.name))
-        if files:
-            return files[-1]
-    return None
+        if folder.is_dir():
+            found += sorted((p for p in folder.iterdir() if STATS_NAME.match(p.name)), reverse=True)
+    return found
 
 
 class LegacyImportError(ValueError):
     pass
+
+
+class LegacyFileError(LegacyImportError):
+    """The file itself can't be read (for example a v2 write that was cut short)."""
 
 
 def import_file(store: Store, path: Path) -> int:
@@ -45,11 +47,15 @@ def import_file(store: Store, path: Path) -> int:
     if not match:
         raise LegacyImportError(f"{path.name} is not a 'Stats <date>.json' file")
     last_date = match["date"].replace("_", ":")
-    data = json.loads(path.read_text(encoding="utf-8"))
-    rows = []
-    for app, indexers in data.items():
-        for indexer, counts in (indexers or {}).items():
-            rows.append((app, indexer, int(counts.get("success", 0)), int(counts.get("fail", 0))))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        rows = [
+            (app, indexer, int(counts.get("success", 0)), int(counts.get("fail", 0)))
+            for app, indexers in data.items()
+            for indexer, counts in (indexers or {}).items()
+        ]
+    except (OSError, ValueError, AttributeError, TypeError) as exc:
+        raise LegacyFileError(f"{path.name} can't be read: {exc}") from exc
     if not store.import_legacy(rows, dict.fromkeys(data, last_date), path.name):
         raise LegacyImportError(
             "This database has already been used; import a v2 file only into a new "
@@ -63,12 +69,16 @@ def auto_import(store: Store, data_dir: Path) -> int:
     """Import the v2 stats once, on the first start with an empty database."""
     if store.get_meta("legacy_imported") is not None or store.has_collected():
         return 0
-    path = find_legacy_file(data_dir)
-    if path is None:
+    files = legacy_files(data_dir)
+    for path in files:
+        try:
+            return import_file(store, path)
+        except LegacyFileError as exc:
+            log.warning("Skipping %s", exc)
+        except LegacyImportError:
+            # Another process filled the database first; its data wins
+            return 0
+    if not files:
+        # Nothing to import; a broken file is left for a manual import-legacy
         store.set_meta("legacy_imported", "")
-        return 0
-    try:
-        return import_file(store, path)
-    except LegacyImportError:
-        # Another process filled the database first; its data wins
-        return 0
+    return 0

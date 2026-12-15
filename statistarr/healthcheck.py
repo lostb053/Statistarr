@@ -1,27 +1,33 @@
 """Docker health probe: exit 0 when the local web UI answers.
 
-The port comes from config.json and ``STATISTARR_PORT`` like the service's own.
-If the config can't be read (for example the service was started with a custom
-``--data-dir``), fall back to ``STATISTARR_PORT`` or the default port.
+Host and port come from config.json and the ``STATISTARR_*`` overrides like the
+service's own, with a wildcard host reached through loopback. If the config can't
+be read (for example the service was started with a custom ``--data-dir``), fall
+back to loopback on ``STATISTARR_PORT`` or the default port.
 """
 
 import os
 import sys
+from pathlib import Path
 
 import httpx
 
-from .config import DEFAULT_PORT, ConfigError, load_config
+from .config import DEFAULT_PORT, Config, ConfigError, load_config
+from .tray import local_url
 
 
-def port() -> int:
+def url() -> str:
     try:
-        return load_config().port
+        config = load_config()
     except ConfigError:
-        return int(os.environ.get("STATISTARR_PORT") or DEFAULT_PORT)
+        port = int(os.environ.get("STATISTARR_PORT") or DEFAULT_PORT)
+        host = os.environ.get("STATISTARR_HOST", "")
+        config = Config(data_dir=Path("."), host=host, port=port)
+    return local_url(config) + "api/status"
 
 
 def main() -> int:
-    httpx.get(f"http://127.0.0.1:{port()}/api/status", timeout=4).raise_for_status()
+    httpx.get(url(), timeout=4).raise_for_status()
     return 0
 
 

@@ -362,6 +362,22 @@ def test_replayed_failure_leaves_stored_later_regrab_alone(tmp_path, store):
     assert store.record_failure("Sonarr", "d", "2026-01-06T00:00:00Z", "x")
 
 
+def test_later_grab_keeps_earlier_untracked_failure(tmp_path, store):
+    arr = FakeArr()
+    arr.add("downloadFailed", "2026-01-02T00:00:00Z", "d", message="x")
+    arr.add("grabbed", "2026-01-05T00:00:00Z", "d", "Later")
+    run_sync(make_config(tmp_path), store, arr)
+    assert store.untracked_count() == 1
+
+
+def test_broken_legacy_file_falls_back_to_backup(tmp_path, store):
+    (tmp_path / "Stats 2026-01-05T00_00_00Z.json").write_text('{"Sonarr": {"A"')
+    (tmp_path / "backup").mkdir()
+    write_legacy(tmp_path / "backup", "2026-01-04T00_00_00Z")
+    assert auto_import(store, tmp_path) == 2
+    assert store.get_meta("legacy_imported") == "Stats 2026-01-04T00_00_00Z.json"
+
+
 def test_legacy_import_is_atomic(tmp_path, store):
     path = write_legacy(tmp_path)
     store.conn.execute(
@@ -436,18 +452,18 @@ def test_redaction_matches_v2_short_name(tmp_path, store):
     assert [i["name"] for i in data["indexers"]] == ["Redacted 1"]
 
 
-def test_healthcheck_port_falls_back_without_config(tmp_path, monkeypatch):
+def test_healthcheck_url_falls_back_without_config(tmp_path, monkeypatch):
     from statistarr import healthcheck
 
     monkeypatch.setenv("STATISTARR_DATA_DIR", str(tmp_path))
-    monkeypatch.delenv("STATISTARR_CONFIG", raising=False)
-    monkeypatch.delenv("STATISTARR_PORT", raising=False)
-    assert healthcheck.port() == 9797
+    for name in ("STATISTARR_CONFIG", "STATISTARR_PORT", "STATISTARR_HOST"):
+        monkeypatch.delenv(name, raising=False)
+    assert healthcheck.url() == "http://127.0.0.1:9797/api/status"
     monkeypatch.setenv("STATISTARR_PORT", "1234")
-    assert healthcheck.port() == 1234
-    (tmp_path / "config.json").write_text(json.dumps({"port": 5555, "instances": []}))
+    assert healthcheck.url() == "http://127.0.0.1:1234/api/status"
+    (tmp_path / "config.json").write_text(json.dumps({"host": "::", "port": 5555, "instances": []}))
     monkeypatch.delenv("STATISTARR_PORT")
-    assert healthcheck.port() == 5555
+    assert healthcheck.url() == "http://[::1]:5555/api/status"
 
 
 def test_tray_url_uses_loopback_for_wildcard(tmp_path):
