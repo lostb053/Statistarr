@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # Keeps the SHA-pinned actions current. Python dependencies are locked in
+  # requirements/*.txt; refresh them with: sh requirements/compile.sh --upgrade
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

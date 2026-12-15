@@ -1,0 +1,45 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and release
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: 'pip install --require-hashes --only-binary :all: -r requirements/build.txt'
+      - name: Build Statistarr.exe
+        run: >-
+          pyinstaller --noconfirm --onefile --noconsole --name Statistarr
+          --icon statistarr/static/icon.ico
+          --paths .
+          --add-data "statistarr/static;statistarr/static"
+          --collect-submodules uvicorn
+          --collect-submodules pystray
+          packaging/entry.py
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          tag_name: ${{ env.TAG }}
+          files: |
+            dist/Statistarr.exe
+            config.example.json
