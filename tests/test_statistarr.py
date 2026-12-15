@@ -119,6 +119,8 @@ def test_invalid_values_raise_config_error(tmp_path, monkeypatch):
         ({"ignored_failure_messages": None}, "ignored_failure_messages"),
         ({"port": "http"}, "port"),
         ({"port": 70000}, "port"),
+        ({"port": 9797.5}, "port"),
+        ({"interval_minutes": float("inf")}, "interval_minutes"),
         ({"redacted": "Secret"}, "redacted"),
     ]:
         with pytest.raises(ConfigError, match=field):

@@ -101,11 +101,11 @@ def _parse_instance(raw: dict, index: int) -> Instance:
 
 
 def _int_value(value: object, name: str) -> int:
-    if isinstance(value, bool):
+    if isinstance(value, bool) or (isinstance(value, float) and not value.is_integer()):
         raise ConfigError(f"{name} must be a whole number, not {value!r}")
     try:
         return int(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ConfigError(f"{name} must be a whole number, not {value!r}") from None
 
 
