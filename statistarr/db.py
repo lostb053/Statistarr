@@ -174,73 +174,64 @@ class Store:
 
         With ``days`` set, only grabs from that window count and legacy totals are left out.
         """
-        where, params = ["1 = 1"], []
-        if app:
-            where.append("app = ?")
-            params.append(app)
+        since = None
         if days:
             since = (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
-            where.append("grabbed_at >= ?")
-            params.append(since)
-        sql = f"""
-            SELECT app, indexer,
-                   SUM(failed_at IS NULL AND in_legacy = 0) AS success,
-                   SUM(failed_at IS NOT NULL) AS fail,
-                   SUM(failed_at IS NOT NULL AND in_legacy = 1) AS moved
-            FROM grabs WHERE {" AND ".join(where)}
-            GROUP BY app, indexer
-        """
         result: dict[tuple[str, str], dict] = {}
         with self._lock:
-            for row in self.conn.execute(sql, params):
-                result[(row["app"], row["indexer"])] = {
-                    "app": row["app"],
-                    "indexer": row["indexer"],
-                    "success": row["success"],
-                    "fail": row["fail"],
-                    "moved": row["moved"],
-                }
-            if not days:
-                legacy_sql = "SELECT * FROM legacy_counts" + (" WHERE app = ?" if app else "")
-                for row in self.conn.execute(legacy_sql, [app] if app else []):
-                    entry = result.setdefault(
-                        (row["app"], row["indexer"]),
-                        {
-                            "app": row["app"],
-                            "indexer": row["indexer"],
-                            "success": 0,
-                            "fail": 0,
-                            "moved": 0,
-                        },
-                    )
-                    entry["success"] += row["success"]
-                    entry["fail"] += row["fail"]
+            rows = self.conn.execute(
+                """
+                SELECT app, indexer,
+                       SUM(failed_at IS NULL AND in_legacy = 0) AS success,
+                       SUM(failed_at IS NOT NULL) AS fail,
+                       SUM(failed_at IS NOT NULL AND in_legacy = 1) AS moved
+                FROM grabs
+                WHERE (:app IS NULL OR app = :app) AND (:since IS NULL OR grabbed_at >= :since)
+                GROUP BY app, indexer
+                """,
+                {"app": app, "since": since},
+            )
+            for row in rows:
+                result[(row["app"], row["indexer"])] = dict(row)
+            legacy = (
+                []
+                if days
+                else self.conn.execute(
+                    "SELECT * FROM legacy_counts WHERE (:app IS NULL OR app = :app)",
+                    {"app": app},
+                ).fetchall()
+            )
+        for row in legacy:
+            entry = result.setdefault(
+                (row["app"], row["indexer"]),
+                {"app": row["app"], "indexer": row["indexer"], "success": 0, "fail": 0, "moved": 0},
+            )
+            entry["success"] += row["success"]
+            entry["fail"] += row["fail"]
         out = []
         for entry in result.values():
-            if days:
-                entry.pop("moved")
-            else:
-                # Failed grabs counted as successes in the imported totals
-                entry["success"] = max(0, entry["success"] - entry.pop("moved"))
+            moved = entry.pop("moved")
+            if not days:
+                # Failed grabs that the imported totals counted as successes
+                entry["success"] = max(0, entry["success"] - moved)
             out.append(entry)
         return out
 
     def daily(self, app: str | None = None, days: int = 30) -> list[dict]:
-        since = (datetime.now(UTC) - timedelta(days=days - 1)).strftime("%Y-%m-%d")
-        where, params = ["substr(grabbed_at, 1, 10) >= ?"], [since]
-        if app:
-            where.append("app = ?")
-            params.append(app)
-        sql = f"""
-            SELECT substr(grabbed_at, 1, 10) AS day,
-                   SUM(failed_at IS NULL) AS success,
-                   SUM(failed_at IS NOT NULL) AS fail
-            FROM grabs WHERE {" AND ".join(where)}
-            GROUP BY day ORDER BY day
-        """
-        with self._lock:
-            found = {r["day"]: (r["success"], r["fail"]) for r in self.conn.execute(sql, params)}
         start = datetime.now(UTC).date() - timedelta(days=days - 1)
+        with self._lock:
+            rows = self.conn.execute(
+                """
+                SELECT substr(grabbed_at, 1, 10) AS day,
+                       SUM(failed_at IS NULL) AS success,
+                       SUM(failed_at IS NOT NULL) AS fail
+                FROM grabs
+                WHERE substr(grabbed_at, 1, 10) >= :since AND (:app IS NULL OR app = :app)
+                GROUP BY day
+                """,
+                {"app": app, "since": start.isoformat()},
+            )
+            found = {r["day"]: (r["success"], r["fail"]) for r in rows}
         series = []
         for i in range(days):
             day = (start + timedelta(days=i)).isoformat()
@@ -249,9 +240,12 @@ class Store:
         return series
 
     def untracked_count(self, app: str | None = None) -> int:
-        sql = "SELECT COUNT(*) AS n FROM untracked" + (" WHERE app = ?" if app else "")
         with self._lock:
-            return self.conn.execute(sql, [app] if app else []).fetchone()["n"]
+            row = self.conn.execute(
+                "SELECT COUNT(*) AS n FROM untracked WHERE (:app IS NULL OR app = :app)",
+                {"app": app},
+            ).fetchone()
+        return row["n"]
 
     def has_legacy(self) -> bool:
         with self._lock:

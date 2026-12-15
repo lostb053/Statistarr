@@ -88,7 +88,7 @@ class ArrClient:
         """Grab and failure events newer than or equal to ``cursor``, newest first."""
         records: list[dict] = []
         page = 1
-        filter_types = API_VERSIONS[self.kind] == "v3"
+        filter_types = API_VERSIONS.get(self.kind or "", "v3") == "v3"
         while True:
             params: list[tuple[str, Any]] = [
                 ("page", page),
@@ -125,7 +125,9 @@ def _indexer(record: dict) -> str:
 
 
 class Collector:
-    def __init__(self, config: Config, store: Store, transport: httpx.AsyncBaseTransport = None):
+    def __init__(
+        self, config: Config, store: Store, transport: httpx.AsyncBaseTransport | None = None
+    ):
         self.config = config
         self.store = store
         self.transport = transport
@@ -175,54 +177,45 @@ class Collector:
         if not records:
             return 0
         legacy_until = self.store.get_meta(f"legacy_until:{app}")
-        ignored = set(self.config.ignored_failure_messages)
         # Oldest first, so a grab is stored before its failure
         for record in sorted(records, key=lambda r: r.get("date", "")):
-            download_id = record.get("downloadId")
-            date = record.get("date", "")
-            if not download_id:
-                if record.get("eventType") == GRABBED:
-                    # Some download clients give no id; the history row id keeps it unique
-                    self.store.record_grab(
-                        app,
-                        f"history:{record.get('id')}",
-                        _indexer(record),
-                        date,
-                        record.get("sourceTitle"),
-                    )
-                continue
             if record.get("eventType") == GRABBED:
-                self.store.record_grab(
-                    app,
-                    download_id,
-                    _indexer(record),
-                    date,
-                    record.get("sourceTitle"),
-                    in_legacy=bool(legacy_until and date <= legacy_until),
-                )
-                self.store.forget_untracked(app, download_id)
-                continue
-            message = str((record.get("data") or {}).get("message") or "")
-            if message in ignored:
-                continue
-            if self.store.record_failure(app, download_id, date, message):
-                continue
-            # The grab is older than what we have stored; look it up directly
-            grab = await client.find_grab(download_id)
-            if grab is None:
-                self.store.record_untracked(app, download_id, date, message)
-                continue
-            in_legacy = bool(legacy_until and grab.get("date", "") <= legacy_until)
-            self.store.record_grab(
-                app,
-                download_id,
-                _indexer(grab),
-                grab.get("date", date),
-                grab.get("sourceTitle"),
-                in_legacy=in_legacy,
-            )
-            self.store.record_failure(app, download_id, date, message)
+                self._store_grab(app, record, legacy_until)
+            elif record.get("downloadId"):
+                await self._store_failure(app, record, client, legacy_until)
         newest = max(r.get("date", "") for r in records)
         if not cursor or newest > cursor:
             self.store.set_cursor(app, newest)
         return len(records)
+
+    def _store_grab(self, app: str, record: dict, legacy_until: str | None) -> None:
+        # Some download clients give no id; the history row id keeps the grab unique
+        download_id = record.get("downloadId") or f"history:{record.get('id')}"
+        date = record.get("date", "")
+        self.store.record_grab(
+            app,
+            download_id,
+            _indexer(record),
+            date,
+            record.get("sourceTitle"),
+            in_legacy=bool(legacy_until and date <= legacy_until),
+        )
+        self.store.forget_untracked(app, download_id)
+
+    async def _store_failure(
+        self, app: str, record: dict, client: ArrClient, legacy_until: str | None
+    ) -> None:
+        download_id = record["downloadId"]
+        date = record.get("date", "")
+        message = str((record.get("data") or {}).get("message") or "")
+        if message in self.config.ignored_failure_messages:
+            return
+        if self.store.record_failure(app, download_id, date, message):
+            return
+        # The grab is older than what we have stored; look it up directly
+        grab = await client.find_grab(download_id)
+        if grab is None:
+            self.store.record_untracked(app, download_id, date, message)
+            return
+        self._store_grab(app, grab, legacy_until)
+        self.store.record_failure(app, download_id, date, message)
