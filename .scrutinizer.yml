@@ -6,7 +6,7 @@ build:
       virtualenv: true
   dependencies:
     override:
-      - pip install --require-hashes --only-binary :all: -r requirements/dev.txt
+      - 'pip install --require-hashes --only-binary :all: -r requirements/dev.txt'
   nodes:
     analysis:
       tests:
