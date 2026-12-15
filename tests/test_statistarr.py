@@ -499,20 +499,6 @@ def test_redaction_matches_v2_short_name(tmp_path, store):
     ]
 
 
-def test_healthcheck_url_falls_back_without_config(tmp_path, monkeypatch):
-    from statistarr import healthcheck
-
-    monkeypatch.setenv("STATISTARR_DATA_DIR", str(tmp_path))
-    for name in ("STATISTARR_CONFIG", "STATISTARR_PORT", "STATISTARR_HOST"):
-        monkeypatch.delenv(name, raising=False)
-    assert healthcheck.url() == "http://127.0.0.1:9797/api/status"
-    monkeypatch.setenv("STATISTARR_PORT", "1234")
-    assert healthcheck.url() == "http://127.0.0.1:1234/api/status"
-    (tmp_path / "config.json").write_text(json.dumps({"host": "::", "port": 5555, "instances": []}))
-    monkeypatch.delenv("STATISTARR_PORT")
-    assert healthcheck.url() == "http://[::1]:5555/api/status"
-
-
 def test_tray_url_uses_loopback_for_wildcard(tmp_path):
     from statistarr.tray import local_url
 

@@ -2,7 +2,7 @@
 
 Statistarr keeps everything (config, database, logs) in one data directory:
 
-* ``STATISTARR_DATA_DIR`` if set (the Docker image sets it to ``/config``),
+* ``STATISTARR_DATA_DIR`` if set,
 * otherwise the folder of the executable when running as a frozen Windows build,
 * otherwise the current working directory.
 
@@ -167,7 +167,7 @@ def load_config(data_dir: Path | None = None) -> Config:
     except json.JSONDecodeError as exc:
         raise ConfigError(f"{path} is not valid JSON: {exc}") from exc
     cfg = parse_config(raw, data_dir)
-    # Environment overrides, mainly for Docker
+    # Environment overrides
     if os.environ.get("STATISTARR_HOST"):
         cfg.host = os.environ["STATISTARR_HOST"]
     if os.environ.get("STATISTARR_PORT"):

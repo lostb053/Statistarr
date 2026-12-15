@@ -29,30 +29,10 @@ Statistarr reads each app's history every hour and keeps every grab in its own d
 - **Redact indexers** toggle for screenshots you want to share
 - Indexers coming from Prowlarr are merged across apps (`Name (Prowlarr)` shows as `Name`)
 - A failure that shows up long after the grab is still matched to the right indexer
-- Runs in **Docker** or as a **Windows app** with a tray icon. Both serve the same web UI.
+- Runs as a **Windows app** with a tray icon, or from source on any OS. Both serve the same web UI.
 - Imports your Statistarr v2 `Stats *.json` file automatically on first start
 
 ---
-
-## 🐳 Docker
-
-```yaml
-services:
-  statistarr:
-    image: ghcr.io/lostb053/statistarr:latest
-    container_name: statistarr
-    restart: unless-stopped
-    ports:
-      - "9797:9797"
-    volumes:
-      - ./data:/config
-```
-
-1. Create `./data/config.json` (see [Configuration](#%EF%B8%8F-configuration)).
-2. `docker compose up -d`
-3. Open `http://<host>:9797`.
-
-The container runs as uid 1000, so `./data` must be writable by that user. Add `user: "<uid>:<gid>"` to the service to run as someone else.
 
 ## 🪟 Windows
 
@@ -83,7 +63,7 @@ statistarr --data-dir /path/to/data serve
 
 ## ⚙️ Configuration
 
-`config.json` in the data folder (`/config` in Docker, the exe's folder on Windows, otherwise the current folder):
+`config.json` in the data folder (the exe's folder on Windows, otherwise the current folder):
 
 ```json
 {
@@ -105,9 +85,9 @@ statistarr --data-dir /path/to/data serve
 | `interval_minutes` | `60` | How often to fetch history (minimum 5). |
 | `redacted` | `[]` | Indexers hidden when **Redact indexers** is on. |
 | `ignored_failure_messages` | disk full | Failures with these exact messages aren't the indexer's fault and are skipped. |
-| `host` / `port` | `127.0.0.1` / `9797` | Where the web UI listens. Docker sets the host to `0.0.0.0`. |
+| `host` / `port` | `127.0.0.1` / `9797` | Where the web UI listens. Set `host` to `0.0.0.0` to open it to your network. |
 
-Environment variables `STATISTARR_DATA_DIR`, `STATISTARR_CONFIG`, `STATISTARR_HOST` and `STATISTARR_PORT` override these. In Docker, move the data folder with `STATISTARR_DATA_DIR` rather than `--data-dir`, so the container health check reads the same config.
+Environment variables `STATISTARR_DATA_DIR`, `STATISTARR_CONFIG`, `STATISTARR_HOST` and `STATISTARR_PORT` override these.
 
 > [!Tip]
 > **Upgrading from v2?** Stop the old v2 fetcher first, so its last `Stats *.json` is complete and no new one appears mid-import. Before the first start, check that the newest `Stats *.json` opens as valid JSON (a stop in the middle of a write can leave it cut short or missing); afterwards the log line `Imported N indexer totals from Stats <date>.json` tells you which file was used. Your old `config.json` still works as is. Keep your newest `Stats *.json` (or the `backup/` folder) in the data folder and it's imported on first start; Statistarr then continues from where v2 stopped. If the newest file is damaged, the next newest one is used; if none can be read, Statistarr stops with an error instead of starting without your old totals. Imported totals have no dates, so they only count in the **All time** view. v2's own log isn't imported, so the untracked-failure count starts at the import; keep the old log if you want its earlier entries.
@@ -137,7 +117,7 @@ pytest
 ruff check . && ruff format --check .
 ```
 
-Dependencies are locked with hashes in `requirements.txt` (runtime, used by Docker) and `requirements/` (`build.txt` for the Windows exe, `dev.txt` for CI). Docker and CI install them wheel-only. After changing dependencies in `pyproject.toml`, run `sh requirements/compile.sh`; `sh requirements/compile.sh --upgrade` bumps everything.
+Dependencies are locked with hashes in `requirements.txt` (runtime) and `requirements/` (`build.txt` for the Windows exe, `dev.txt` for CI). CI installs them wheel-only. After changing dependencies in `pyproject.toml`, run `sh requirements/compile.sh`; `sh requirements/compile.sh --upgrade` bumps everything.
 
 ## 🙏 Credits
 
