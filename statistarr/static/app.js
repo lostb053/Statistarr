@@ -424,7 +424,7 @@ function init() {
       const key = th.dataset.sort;
       const dir = state.sort.key === key && state.sort.dir === "descending" ? "ascending" : "descending";
       state.sort = { key, dir: key === "name" && state.sort.key !== key ? "ascending" : dir };
-      renderIndexerTable(state.stats.indexers);
+      if (state.stats) renderIndexerTable(state.stats.indexers);
     });
   }
   let resizeTimer = null;
