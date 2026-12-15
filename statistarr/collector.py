@@ -116,8 +116,12 @@ class ArrClient:
                 return records
             page += 1
 
-    async def find_grab(self, download_id: str) -> dict | None:
-        """The oldest grab event for a download id, paging through every match."""
+    async def find_grab(self, download_id: str, before: str | None = None) -> dict | None:
+        """The oldest grab event for a download id, paging through every match.
+
+        With ``before``, only grabs at or before that date count, so a failure is never
+        pinned on a later re-grab of the same download.
+        """
         grabs: list[dict] = []
         page = 1
         while True:
@@ -135,6 +139,8 @@ class ArrClient:
             if not records or page * PAGE_SIZE >= total:
                 break
             page += 1
+        if before is not None:
+            grabs = [r for r in grabs if r.get("date", "") <= before]
         return min(grabs, key=lambda r: r.get("date", "")) if grabs else None
 
 
@@ -243,7 +249,7 @@ class Collector:
         if self.store.record_failure(app, download_id, date, message):
             return
         # The grab is older than what we have stored; look it up directly
-        grab = await client.find_grab(download_id)
+        grab = await client.find_grab(download_id, before=date)
         if grab is None:
             self.store.record_untracked(app, download_id, date, message)
             return

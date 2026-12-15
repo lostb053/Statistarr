@@ -337,6 +337,24 @@ def test_moved_failure_never_hides_a_new_success(tmp_path, store):
     assert totals(store) == {("Sonarr", "Idx"): (1, 1)}
 
 
+def test_snapshot_failure_replay_keeps_newer_regrab(tmp_path, store):
+    store.import_legacy([("Sonarr", "Idx", 3, 0)], {"Sonarr": "2026-01-03T00:00:00Z"}, "x")
+    store.record_grab("Sonarr", "d", "Idx", "2026-01-04T00:00:00Z")
+    store.record_snapshot_failure(
+        "Sonarr", "d", "2026-01-03T00:00:00Z", "x", "2026-01-03T00:00:00Z"
+    )
+    assert store.get_grab("Sonarr", "d")["failed_at"] is None
+
+
+def test_failure_lookup_ignores_later_regrab(tmp_path, store):
+    arr = FakeArr()
+    arr.add("downloadFailed", "2026-01-02T00:00:00Z", "d", message="x")
+    arr.add("grabbed", "2026-01-05T00:00:00Z", "d", "Later")
+    config = make_config(tmp_path)
+    run_sync(config, store, arr)
+    assert totals(store) == {("Sonarr", "Later"): (1, 0)}
+
+
 def test_legacy_import_is_atomic(tmp_path, store):
     path = write_legacy(tmp_path)
     store.conn.execute(

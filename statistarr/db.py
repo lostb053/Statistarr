@@ -149,7 +149,7 @@ class Store:
     ) -> None:
         """A failure at the v2 snapshot date, which the v2 totals counted as a failure.
 
-        Only a grab from the snapshot's own batch (grabbed at the snapshot date) is
+        Only a grab from the snapshot's own batch (grabbed exactly at the snapshot date) is
         touched: it is marked failed with ``in_legacy = 2`` so all-time stats don't
         count it again. Older grabs keep ``in_legacy = 1``, as v2 left them.
         """
@@ -158,7 +158,7 @@ class Store:
                 "UPDATE grabs SET failed_at = COALESCE(failed_at, ?), "
                 "failure_message = COALESCE(failure_message, ?), "
                 "in_legacy = CASE WHEN in_legacy = 1 THEN 2 ELSE in_legacy END "
-                "WHERE app = ? AND download_id = ? AND grabbed_at >= ?",
+                "WHERE app = ? AND download_id = ? AND grabbed_at = ?",
                 (failed_at, message, app, download_id, snapshot_date),
             )
 
