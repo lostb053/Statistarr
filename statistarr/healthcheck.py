@@ -2,8 +2,8 @@
 
 Host and port come from config.json and the ``STATISTARR_*`` overrides like the
 service's own, with a wildcard host reached through loopback. If the config can't
-be read (for example the service was started with a custom ``--data-dir``), fall
-back to loopback on ``STATISTARR_PORT`` or the default port.
+be read or parsed (for example the service was started with a custom
+``--data-dir``), fall back to loopback on ``STATISTARR_PORT`` or the default port.
 """
 
 import os
@@ -19,7 +19,7 @@ from .tray import local_url
 def url() -> str:
     try:
         config = load_config()
-    except ConfigError:
+    except (ConfigError, OSError, ValueError):
         port = int(os.environ.get("STATISTARR_PORT") or DEFAULT_PORT)
         host = os.environ.get("STATISTARR_HOST", "")
         config = Config(data_dir=Path("."), host=host, port=port)

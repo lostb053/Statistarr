@@ -92,7 +92,10 @@ def create_app(
 ) -> FastAPI:
     async def scheduler() -> None:
         while True:
-            await collector.sync_all()
+            # Same admission as /api/sync: skip this tick if a fetch is already reserved
+            task = collector.start()
+            if task is not None:
+                await task
             await asyncio.sleep(config.interval_minutes * 60)
 
     @asynccontextmanager

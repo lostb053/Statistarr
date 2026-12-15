@@ -36,6 +36,18 @@ class LegacyFileError(LegacyImportError):
     """The file itself can't be read (for example a v2 write that was cut short)."""
 
 
+MAX_COUNT = 2**63 - 1  # SQLite INTEGER
+
+
+def _count(value: object) -> int:
+    """A v2 success/fail count: a whole, non-negative number that fits SQLite."""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_COUNT:
+        raise ValueError(f"bad count {value!r}")
+    return value
+
+
 def import_file(store: Store, path: Path) -> int:
     """Import one Stats file. Returns the number of (app, indexer) rows imported.
 
@@ -50,7 +62,7 @@ def import_file(store: Store, path: Path) -> int:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         rows = [
-            (app, indexer, int(counts.get("success", 0)), int(counts.get("fail", 0)))
+            (app, indexer, _count(counts.get("success", 0)), _count(counts.get("fail", 0)))
             for app, indexers in data.items()
             for indexer, counts in (indexers or {}).items()
         ]
@@ -78,7 +90,12 @@ def auto_import(store: Store, data_dir: Path) -> int:
         except LegacyImportError:
             # Another process filled the database first; its data wins
             return 0
-    if not files:
-        # Nothing to import; a broken file is left for a manual import-legacy
-        store.set_meta("legacy_imported", "")
+    if files:
+        # Collecting now would make these totals impossible to import later
+        raise LegacyFileError(
+            "No v2 Stats file could be read (" + ", ".join(p.name for p in files) + "). "
+            "Fix or restore one, or move them all out of the data folder to start without "
+            "the v2 totals."
+        )
+    store.set_meta("legacy_imported", "")
     return 0

@@ -143,7 +143,13 @@ def main(argv: list[str] | None = None) -> int:
     if not config.instances:
         show_error("No apps configured in config.json")
         return 2
-    return {"serve": cmd_serve, "tray": cmd_tray, "sync": cmd_sync}[command](config)
+    from .legacy import LegacyFileError
+
+    try:
+        return {"serve": cmd_serve, "tray": cmd_tray, "sync": cmd_sync}[command](config)
+    except LegacyFileError as exc:
+        show_error(str(exc))
+        return 2
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from statistarr.collector import Collector
 from statistarr.config import ConfigError, Instance, parse_config
 from statistarr.db import Store
-from statistarr.legacy import LegacyImportError, auto_import, import_file
+from statistarr.legacy import LegacyFileError, LegacyImportError, auto_import, import_file
 from statistarr.web import create_app
 
 EVENT_IDS = {1: "grabbed", 4: "downloadFailed"}
@@ -376,6 +376,24 @@ def test_broken_legacy_file_falls_back_to_backup(tmp_path, store):
     write_legacy(tmp_path / "backup", "2026-01-04T00_00_00Z")
     assert auto_import(store, tmp_path) == 2
     assert store.get_meta("legacy_imported") == "Stats 2026-01-04T00_00_00Z.json"
+
+
+def test_only_broken_legacy_files_stop_the_start(tmp_path, store):
+    (tmp_path / "Stats 2026-01-05T00_00_00Z.json").write_text('{"Sonarr": {"A"')
+    (tmp_path / "Stats 2026-01-04T00_00_00Z.json").write_text(
+        json.dumps({"Sonarr": {"A": {"success": 1e400, "fail": 0}}})
+    )
+    with pytest.raises(LegacyFileError, match="No v2 Stats file could be read"):
+        auto_import(store, tmp_path)
+    assert store.get_meta("legacy_imported") is None
+
+
+def test_bad_legacy_count_falls_back(tmp_path, store):
+    (tmp_path / "Stats 2026-01-05T00_00_00Z.json").write_text(
+        json.dumps({"Sonarr": {"A": {"success": 1.5, "fail": 0}}})
+    )
+    write_legacy(tmp_path, "2026-01-04T00_00_00Z")
+    assert auto_import(store, tmp_path) == 2
 
 
 def test_legacy_import_is_atomic(tmp_path, store):
