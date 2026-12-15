@@ -560,3 +560,48 @@ def test_redaction_does_not_depend_on_filtered_rows(tmp_path, store):
     with TestClient(app) as client:
         data = client.get("/api/stats", params={"redact": "true"}).json()
     assert {i["name"] for i in data["indexers"]} == {"Redacted 1", "Hidden (API)"}
+
+
+class RedirectingArr(FakeArr):
+    """An app that redirects every request to ``prefix`` + path, like a URL base."""
+
+    def __init__(self, location_origin="http://sonarr:8989", prefix="/sonarr"):
+        super().__init__()
+        self.location_origin = location_origin
+        self.prefix = prefix
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        url = request.url
+        if not url.path.startswith(self.prefix):
+            query = f"?{url.query.decode()}" if url.query else ""
+            location = f"{self.location_origin}{self.prefix}{url.path}{query}"
+            return httpx.Response(307, headers={"Location": location})
+        inner = httpx.Request("GET", url.copy_with(path=url.path[len(self.prefix) :]))
+        inner.headers.update(request.headers)
+        return super().handler(inner)
+
+
+def test_follows_same_origin_redirects(tmp_path, store):
+    arr = RedirectingArr()
+    arr.add("grabbed", "2026-01-01T00:00:00Z", "a", "Idx")
+    run_sync(make_config(tmp_path), store, arr)
+    assert totals(store) == {("Sonarr", "Idx"): (1, 0)}
+    assert all(r.headers.get("X-Api-Key") == "key" for r in arr.requests)
+
+
+def test_does_not_send_key_to_another_origin(tmp_path, store):
+    arr = RedirectingArr(location_origin="http://elsewhere:8989")
+    seen = []
+    config = make_config(
+        tmp_path,
+        instances=[{"name": "S", "type": "sonarr", "url": "http://sonarr:8989", "api_key": "key"}],
+    )
+
+    def handler(request):
+        seen.append(request.url.host)
+        return arr.handler(request)
+
+    collector = Collector(config, store, transport=httpx.MockTransport(handler))
+    asyncio.run(collector.sync_all())
+    assert seen == ["sonarr"]
+    assert "redirects to another address" in collector.state.apps["S"].error

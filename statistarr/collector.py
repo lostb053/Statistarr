@@ -42,6 +42,9 @@ class SyncState:
     apps: dict[str, AppStatus] = field(default_factory=dict)
 
 
+MAX_REDIRECTS = 5
+
+
 class ArrClient:
     def __init__(self, instance: Instance, http: httpx.AsyncClient):
         self.instance = instance
@@ -58,16 +61,9 @@ class ArrClient:
         return API_VERSIONS.get(self.kind or "", "v3") == "v3"
 
     async def _get(self, url: str, params: Any = None) -> Any:
-        try:
-            resp = await self.http.get(
-                url, params=params, headers={"X-Api-Key": self.instance.api_key}
-            )
-        except httpx.HTTPError as exc:
-            # Details (URL, host) go to the log only; the status API is less private
-            log.warning("Request to %s failed: %s", url, exc)
-            raise SyncError(f"Could not reach the app ({type(exc).__name__})") from exc
         # Only the API path is shown, never the configured host or its credentials
         path = httpx.URL(url).path
+        resp = await self._request(url, params)
         if resp.status_code == 401:
             raise SyncError("API key was rejected (401)")
         if resp.status_code != 200:
@@ -76,6 +72,40 @@ class ArrClient:
             return resp.json()
         except ValueError as exc:
             raise SyncError(f"{path} did not return JSON") from exc
+
+    async def _request(self, url: str, params: Any) -> httpx.Response:
+        """GET with the API key, following redirects only within the same origin.
+
+        An app behind a URL base or a proxy can answer with a redirect (v2 used
+        ``requests``, which follows them). The key is never sent to another origin.
+        """
+        target = httpx.URL(url)
+        for _ in range(MAX_REDIRECTS + 1):
+            try:
+                resp = await self.http.get(
+                    target, params=params, headers={"X-Api-Key": self.instance.api_key}
+                )
+            except httpx.HTTPError as exc:
+                # Details (URL, host) go to the log only; the status API is less private
+                log.warning("Request to %s failed: %s", target, exc)
+                raise SyncError(f"Could not reach the app ({type(exc).__name__})") from exc
+            if not resp.is_redirect:
+                return resp
+            location = resp.next_request.url if resp.next_request else None
+            if location is None or (location.scheme, location.host, location.port) != (
+                target.scheme,
+                target.host,
+                target.port,
+            ):
+                log.warning(
+                    "%s redirects to %s; not following it with the API key", target, location
+                )
+                raise SyncError(
+                    f"{target.path} redirects to another address; "
+                    'set "url" in config.json to the address the app redirects to'
+                )
+            target, params = location, None  # the redirect URL already carries the query
+        raise SyncError(f"{httpx.URL(url).path} redirected too many times")
 
     async def detect_kind(self) -> str:
         if self.kind:
