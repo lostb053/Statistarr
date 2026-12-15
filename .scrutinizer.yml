@@ -1,0 +1,24 @@
+# Scrutinizer: static analysis only (tests run in GitHub Actions)
+build:
+  environment:
+    python:
+      version: "3.11.9"
+      virtualenv: true
+  dependencies:
+    override:
+      - pip install --require-hashes --only-binary :all: -r requirements/dev.txt
+  nodes:
+    analysis:
+      tests:
+        override:
+          - py-scrutinizer-run
+
+checks:
+  python:
+    code_rating: true
+    duplicate_code: true
+
+filter:
+  excluded_paths:
+    - "tests/*"
+    - "packaging/*"
