@@ -105,7 +105,7 @@ statistarr --data-dir /path/to/data serve
 | `ignored_failure_messages` | disk full | Failures with these exact messages aren't the indexer's fault and are skipped. |
 | `host` / `port` | `127.0.0.1` / `9797` | Where the web UI listens. Docker sets the host to `0.0.0.0`. |
 
-Environment variables `STATISTARR_DATA_DIR`, `STATISTARR_CONFIG`, `STATISTARR_HOST` and `STATISTARR_PORT` override these.
+Environment variables `STATISTARR_DATA_DIR`, `STATISTARR_CONFIG`, `STATISTARR_HOST` and `STATISTARR_PORT` override these. In Docker, move the data folder with `STATISTARR_DATA_DIR` rather than `--data-dir`, so the container health check reads the same config.
 
 > [!Tip]
 > **Upgrading from v2?** Stop the old v2 fetcher first, so its last `Stats *.json` is complete and no new one appears mid-import. Before the first start, check that the newest `Stats *.json` opens as valid JSON (a stop in the middle of a write can leave it cut short or missing); afterwards the log line `Imported N indexer totals from Stats <date>.json` tells you which file was used. Your old `config.json` still works as is. Keep your newest `Stats *.json` (or the `backup/` folder) in the data folder and it's imported on first start; Statistarr then continues from where v2 stopped. If the newest file is damaged, the next newest one is used; if none can be read, Statistarr stops with an error instead of starting without your old totals. Imported totals have no dates, so they only count in the **All time** view.
