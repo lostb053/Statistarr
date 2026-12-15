@@ -293,6 +293,20 @@ def test_legacy_import_refuses_collected_database(tmp_path, store):
     assert store.get_cursor("Sonarr") is None
 
 
+def test_legacy_import_checks_inside_its_transaction(tmp_path, store):
+    path = write_legacy(tmp_path)
+    other = Store(tmp_path / "test.db")  # a second process on the same database
+    try:
+        other.record_grab("Sonarr", "x", "Idx", "2026-01-04T00:00:00Z")
+        assert not store.import_legacy([("Sonarr", "Idx", 1, 0)], {"Sonarr": "d"}, "x")
+        with pytest.raises(LegacyImportError):
+            import_file(store, path)
+        assert auto_import(store, tmp_path) == 0
+        assert not store.has_legacy()
+    finally:
+        other.close()
+
+
 def test_legacy_import_is_atomic(tmp_path, store):
     path = write_legacy(tmp_path)
     store.conn.execute(

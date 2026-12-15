@@ -44,17 +44,16 @@ def import_file(store: Store, path: Path) -> int:
     match = STATS_NAME.match(path.name)
     if not match:
         raise LegacyImportError(f"{path.name} is not a 'Stats <date>.json' file")
-    if store.has_collected():
-        raise LegacyImportError(
-            "The database already has stats; import a v2 file only into a new database."
-        )
     last_date = match["date"].replace("_", ":")
     data = json.loads(path.read_text(encoding="utf-8"))
     rows = []
     for app, indexers in data.items():
         for indexer, counts in (indexers or {}).items():
             rows.append((app, indexer, int(counts.get("success", 0)), int(counts.get("fail", 0))))
-    store.import_legacy(rows, dict.fromkeys(data, last_date), path.name)
+    if not store.import_legacy(rows, dict.fromkeys(data, last_date), path.name):
+        raise LegacyImportError(
+            "The database already has stats; import a v2 file only into a new database."
+        )
     log.info("Imported %d indexer totals from %s", len(rows), path.name)
     return len(rows)
 
@@ -67,4 +66,8 @@ def auto_import(store: Store, data_dir: Path) -> int:
     if path is None:
         store.set_meta("legacy_imported", "")
         return 0
-    return import_file(store, path)
+    try:
+        return import_file(store, path)
+    except LegacyImportError:
+        # Another process filled the database first; its data wins
+        return 0

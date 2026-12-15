@@ -165,24 +165,33 @@ class Store:
             )
 
     # --- legacy import ---------------------------------------------------
+    _COLLECTED_SQL = (
+        "SELECT EXISTS (SELECT 1 FROM grabs) OR EXISTS (SELECT 1 FROM untracked) "
+        "OR EXISTS (SELECT 1 FROM legacy_counts) AS n"
+    )
+
     def has_collected(self) -> bool:
         """True once any grab, untracked failure or legacy total is stored."""
         with self._lock:
-            row = self.conn.execute(
-                "SELECT EXISTS (SELECT 1 FROM grabs) OR EXISTS (SELECT 1 FROM untracked) "
-                "OR EXISTS (SELECT 1 FROM legacy_counts) AS n"
-            ).fetchone()
+            row = self.conn.execute(self._COLLECTED_SQL).fetchone()
         return bool(row["n"])
 
     def import_legacy(
         self, rows: Iterable[tuple[str, str, int, int]], last_dates: dict[str, str], source: str
-    ) -> None:
+    ) -> bool:
         """Store imported totals, cursors and markers in one transaction.
+
+        The empty-database check runs inside the same write-locked transaction, so a
+        second process or a running collector can't slip in between. Returns False,
+        storing nothing, when the database already has stats.
 
         An app's cursor is only set when it has none, so collection continues where
         v2 stopped instead of counting its history twice.
         """
         with self._lock, self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            if self.conn.execute(self._COLLECTED_SQL).fetchone()["n"]:
+                return False
             self.conn.executemany(
                 "INSERT INTO legacy_counts (app, indexer, success, fail) VALUES (?, ?, ?, ?) "
                 "ON CONFLICT(app, indexer) DO UPDATE SET "
@@ -205,6 +214,7 @@ class Store:
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 (source,),
             )
+        return True
 
     # --- stats ----------------------------------------------------------
     def counts(self, app: str | None = None, days: int | None = None) -> list[dict]:
