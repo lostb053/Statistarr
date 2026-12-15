@@ -1,7 +1,7 @@
 # Statistarr
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/db07eb3e-0a64-464e-a686-e3541412abed" width="300" title="Statistarr"/>
+  <img src="docs/logo.svg" width="160" alt="Statistarr logo"/>
 </p>
 
 Track **successful** and **failed** grabs per indexer across **Sonarr**, **Radarr**, **Lidarr**, **Readarr** and **Whisparr**, with a small web dashboard.
@@ -139,6 +139,5 @@ ruff check . && ruff format --check .
 
 - [FastAPI](https://github.com/fastapi/fastapi), [Uvicorn](https://github.com/encode/uvicorn) and [HTTPX](https://github.com/encode/httpx)
 - **[@moses-palmer](https://github.com/moses-palmer)** for [pystray](https://github.com/moses-palmer/pystray)
-- Icon from [Freepik](https://www.freepik.com), made by [logisstudio1](https://www.freepik.com/author/logisstudio1/icons)
 
 Feel free to open issues, submit PRs, or fork and improve!

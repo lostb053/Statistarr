@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26324a"/>
+      <stop offset="1" stop-color="#151b28"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <!-- bars: successful (blue) with failed caps (orange) -->
+  <rect x="50" y="138" width="40" height="70" rx="10" fill="#338ced"/>
+  <rect x="50" y="112" width="40" height="20" rx="8" fill="#f47230"/>
+  <rect x="108" y="96" width="40" height="112" rx="10" fill="#338ced"/>
+  <rect x="108" y="74" width="40" height="16" rx="7" fill="#f47230"/>
+  <rect x="166" y="58" width="40" height="150" rx="10" fill="#338ced"/>
+  <rect x="166" y="40" width="40" height="12" rx="6" fill="#f47230"/>
+</svg>
