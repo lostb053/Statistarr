@@ -338,10 +338,16 @@ async function loadStatus() {
   return state.status;
 }
 
+let statsRequest = 0;
+
 async function loadStats() {
+  const request = ++statsRequest;
   const params = new URLSearchParams({ range: state.range, redact: state.redact ? "true" : "false" });
   if (state.app) params.set("app", state.app);
-  state.stats = await getJson(`/api/stats?${params}`);
+  const stats = await getJson(`/api/stats?${params}`);
+  // A newer filter change has started its own request; drop this stale answer
+  if (request !== statsRequest) return;
+  state.stats = stats;
   render();
 }
 
@@ -404,7 +410,7 @@ function init() {
     }
   });
   for (const th of document.querySelectorAll("#indexer-table th[data-sort]")) {
-    th.addEventListener("click", () => {
+    th.querySelector("button").addEventListener("click", () => {
       const key = th.dataset.sort;
       const dir = state.sort.key === key && state.sort.dir === "descending" ? "ascending" : "descending";
       state.sort = { key, dir: key === "name" && state.sort.key !== key ? "ascending" : dir };

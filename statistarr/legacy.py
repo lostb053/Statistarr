@@ -30,30 +30,38 @@ def find_legacy_file(data_dir: Path) -> Path | None:
     return None
 
 
+class LegacyImportError(ValueError):
+    pass
+
+
 def import_file(store: Store, path: Path) -> int:
-    """Import one Stats file. Returns the number of (app, indexer) rows imported."""
+    """Import one Stats file. Returns the number of (app, indexer) rows imported.
+
+    Only an empty database is accepted: the v2 totals already contain every grab
+    up to the file's date, so adding them on top of collected grabs would count
+    those twice.
+    """
     match = STATS_NAME.match(path.name)
     if not match:
-        raise ValueError(f"{path.name} is not a 'Stats <date>.json' file")
+        raise LegacyImportError(f"{path.name} is not a 'Stats <date>.json' file")
+    if store.has_collected():
+        raise LegacyImportError(
+            "The database already has stats; import a v2 file only into a new database."
+        )
     last_date = match["date"].replace("_", ":")
     data = json.loads(path.read_text(encoding="utf-8"))
     rows = []
     for app, indexers in data.items():
         for indexer, counts in (indexers or {}).items():
             rows.append((app, indexer, int(counts.get("success", 0)), int(counts.get("fail", 0))))
-        # Continue from where v2 stopped instead of counting its history twice
-        if not store.get_cursor(app):
-            store.set_cursor(app, last_date)
-        store.set_meta(f"legacy_until:{app}", last_date)
-    store.add_legacy_counts(rows)
-    store.set_meta("legacy_imported", path.name)
+    store.import_legacy(rows, dict.fromkeys(data, last_date), path.name)
     log.info("Imported %d indexer totals from %s", len(rows), path.name)
     return len(rows)
 
 
 def auto_import(store: Store, data_dir: Path) -> int:
     """Import the v2 stats once, on the first start with an empty database."""
-    if store.get_meta("legacy_imported") is not None or store.apps():
+    if store.get_meta("legacy_imported") is not None or store.has_collected():
         return 0
     path = find_legacy_file(data_dir)
     if path is None:

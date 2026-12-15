@@ -18,18 +18,22 @@ log = logging.getLogger(__name__)
 ICON_PATH = Path(__file__).parent / "static" / "icon.ico"
 
 
-def _is_wildcard(host: str) -> bool:
+def _loopback_for(host: str) -> str:
+    """The loopback address that reaches a wildcard listener, or the host itself."""
     if not host:
-        return True
+        return "127.0.0.1"
     try:
-        return ipaddress.ip_address(host).is_unspecified
+        address = ipaddress.ip_address(host)
     except ValueError:
-        return False
+        return host
+    if not address.is_unspecified:
+        return host
+    return "::1" if address.version == 6 else "127.0.0.1"
 
 
 def local_url(config: Config) -> str:
     """URL the tray opens; a wildcard listen address is reached through loopback."""
-    host = "127.0.0.1" if _is_wildcard(config.host) else config.host
+    host = _loopback_for(config.host)
     if ":" in host:
         host = f"[{host}]"
     return f"http://{host}:{config.port}/"

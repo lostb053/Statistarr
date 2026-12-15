@@ -102,14 +102,18 @@ def cmd_sync(config: Config) -> int:
 
 def cmd_import(data_dir: Path, path: Path) -> int:
     from .db import Store
-    from .legacy import import_file
+    from .legacy import LegacyImportError, import_file
 
     data_dir.mkdir(parents=True, exist_ok=True)
     store = Store(data_dir / "statistarr.db")
     if store.get_meta("legacy_imported"):
         print(f"Already imported {store.get_meta('legacy_imported')}; not importing twice.")
         return 1
-    count = import_file(store, path)
+    try:
+        count = import_file(store, path)
+    except LegacyImportError as exc:
+        print(exc)
+        return 1
     print(f"Imported {count} indexer totals from {path.name}")
     return 0
 

@@ -100,6 +100,28 @@ def _parse_instance(raw: dict, index: int) -> Instance:
     )
 
 
+def _int_value(value: object, name: str) -> int:
+    if isinstance(value, bool):
+        raise ConfigError(f"{name} must be a whole number, not {value!r}")
+    try:
+        return int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        raise ConfigError(f"{name} must be a whole number, not {value!r}") from None
+
+
+def _port_value(value: object, name: str) -> int:
+    port = _int_value(value, name)
+    if not 0 < port < 65536:
+        raise ConfigError(f"{name} must be between 1 and 65535, not {port}")
+    return port
+
+
+def _str_list(value: object, name: str) -> list[str]:
+    if not isinstance(value, list):
+        raise ConfigError(f"'{name}' must be a list")
+    return [str(v) for v in value]
+
+
 def parse_config(raw: dict, data_dir: Path) -> Config:
     if not isinstance(raw, dict):
         raise ConfigError("config.json must contain a JSON object")
@@ -117,13 +139,15 @@ def parse_config(raw: dict, data_dir: Path) -> Config:
     if duplicates:
         raise ConfigError(f"Instance names must be unique: {', '.join(duplicates)}")
 
-    cfg = Config(data_dir=data_dir, instances=instances, redacted=[str(r) for r in redacted])
+    cfg = Config(data_dir=data_dir, instances=instances, redacted=_str_list(redacted, "redacted"))
     if "interval_minutes" in raw:
-        cfg.interval_minutes = max(5, int(raw["interval_minutes"]))
+        cfg.interval_minutes = max(5, _int_value(raw["interval_minutes"], "'interval_minutes'"))
     if "ignored_failure_messages" in raw:
-        cfg.ignored_failure_messages = [str(m) for m in raw["ignored_failure_messages"]]
+        cfg.ignored_failure_messages = _str_list(
+            raw["ignored_failure_messages"], "ignored_failure_messages"
+        )
     cfg.host = str(raw.get("host", cfg.host))
-    cfg.port = int(raw.get("port", cfg.port))
+    cfg.port = _port_value(raw.get("port", cfg.port), "'port'")
     return cfg
 
 
@@ -143,5 +167,5 @@ def load_config(data_dir: Path | None = None) -> Config:
     if os.environ.get("STATISTARR_HOST"):
         cfg.host = os.environ["STATISTARR_HOST"]
     if os.environ.get("STATISTARR_PORT"):
-        cfg.port = int(os.environ["STATISTARR_PORT"])
+        cfg.port = _port_value(os.environ["STATISTARR_PORT"], "STATISTARR_PORT")
     return cfg

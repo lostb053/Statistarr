@@ -52,6 +52,11 @@ class ArrClient:
     def api(self) -> str:
         return f"{self.instance.base_url}/api/{API_VERSIONS.get(self.kind or '', 'v3')}"
 
+    @property
+    def _filters_event_types(self) -> bool:
+        """The v3 apps take eventType filters on /history; the v1 apps are filtered here."""
+        return API_VERSIONS.get(self.kind or "", "v3") == "v3"
+
     async def _get(self, url: str, params: Any = None) -> Any:
         try:
             resp = await self.http.get(
@@ -88,7 +93,6 @@ class ArrClient:
         """Grab and failure events newer than or equal to ``cursor``, newest first."""
         records: list[dict] = []
         page = 1
-        filter_types = API_VERSIONS.get(self.kind or "", "v3") == "v3"
         while True:
             params: list[tuple[str, Any]] = [
                 ("page", page),
@@ -96,7 +100,7 @@ class ArrClient:
                 ("sortKey", "date"),
                 ("sortDirection", "descending"),
             ]
-            if filter_types:
+            if self._filters_event_types:
                 params += [("eventType", t) for t in EVENT_TYPE_IDS]
             data = await self._get(f"{self.api}/history", params)
             page_records = data.get("records") or []
@@ -113,10 +117,24 @@ class ArrClient:
             page += 1
 
     async def find_grab(self, download_id: str) -> dict | None:
-        params: list[tuple[str, Any]] = [("downloadId", download_id), ("pageSize", 50)]
-        data = await self._get(f"{self.api}/history", params)
-        records = data.get("records", data) if isinstance(data, dict) else data
-        grabs = [r for r in records or [] if r.get("eventType") == GRABBED]
+        """The oldest grab event for a download id, paging through every match."""
+        grabs: list[dict] = []
+        page = 1
+        while True:
+            params: list[tuple[str, Any]] = [
+                ("downloadId", download_id),
+                ("page", page),
+                ("pageSize", PAGE_SIZE),
+            ]
+            if self._filters_event_types:
+                params.append(("eventType", EVENT_TYPE_IDS[0]))
+            data = await self._get(f"{self.api}/history", params)
+            records = (data.get("records") if isinstance(data, dict) else data) or []
+            grabs += [r for r in records if r.get("eventType") == GRABBED]
+            total = data.get("totalRecords", 0) if isinstance(data, dict) else 0
+            if not records or page * PAGE_SIZE >= total:
+                break
+            page += 1
         return min(grabs, key=lambda r: r.get("date", "")) if grabs else None
 
 

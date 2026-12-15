@@ -9,8 +9,10 @@ from fastapi.testclient import TestClient
 from statistarr.collector import Collector
 from statistarr.config import ConfigError, Instance, parse_config
 from statistarr.db import Store
-from statistarr.legacy import auto_import
+from statistarr.legacy import LegacyImportError, auto_import, import_file
 from statistarr.web import create_app
+
+EVENT_IDS = {1: "grabbed", 4: "downloadFailed"}
 
 
 class FakeArr:
@@ -54,7 +56,9 @@ class FakeArr:
         records = sorted(self.records, key=lambda r: r["date"], reverse=True)
         if "downloadId" in params:
             records = [r for r in records if r["downloadId"] == params["downloadId"]]
-            return httpx.Response(200, json={"records": records, "totalRecords": len(records)})
+        types = {EVENT_IDS[int(t)] for t in params.get_list("eventType")}
+        if types:
+            records = [r for r in records if r["eventType"] in types]
         page, size = int(params["page"]), int(params["pageSize"])
         chunk = records[(page - 1) * size : page * size]
         return httpx.Response(200, json={"records": chunk, "totalRecords": len(records)})
@@ -104,6 +108,25 @@ def test_rejects_duplicate_names_and_unknown_type(tmp_path):
         parse_config({"instances": [{**inst, "type": "prowlarr"}]}, tmp_path)
     with pytest.raises(ConfigError, match="api_key"):
         parse_config({"instances": [{"url": "http://a"}]}, tmp_path)
+
+
+def test_invalid_values_raise_config_error(tmp_path, monkeypatch):
+    from statistarr.config import load_config
+
+    inst = {"name": "A", "url": "http://a", "api_key": "k"}
+    for extra, field in [
+        ({"interval_minutes": "abc"}, "interval_minutes"),
+        ({"ignored_failure_messages": None}, "ignored_failure_messages"),
+        ({"port": "http"}, "port"),
+        ({"port": 70000}, "port"),
+        ({"redacted": "Secret"}, "redacted"),
+    ]:
+        with pytest.raises(ConfigError, match=field):
+            parse_config({"instances": [inst], **extra}, tmp_path)
+    (tmp_path / "config.json").write_text(json.dumps({"instances": [inst]}))
+    monkeypatch.setenv("STATISTARR_PORT", "nope")
+    with pytest.raises(ConfigError, match="STATISTARR_PORT"):
+        load_config(tmp_path)
 
 
 # --- collector -----------------------------------------------------------------
@@ -202,6 +225,50 @@ def test_legacy_import_and_continue(tmp_path, store):
     assert totals(store, days=100000) == {("Sonarr", "Idx"): (1, 1)}
 
 
+def test_late_failure_finds_grab_behind_many_failures(tmp_path, store):
+    write_legacy(tmp_path)
+    auto_import(store, tmp_path)
+    arr = FakeArr()
+    arr.add("grabbed", "2026-01-01T00:00:00Z", "pack", "Idx")
+    for n in range(60):  # one failure row per episode of a season pack
+        arr.add("downloadFailed", f"2026-01-05T00:{n:02d}:00Z", "pack", message="x")
+    run_sync(make_config(tmp_path), store, arr)
+    assert store.untracked_count() == 0
+    assert totals(store)[("Sonarr", "Idx")] == (2, 1)  # v2 success moved to fail
+
+
+def test_window_counts_match_daily_for_legacy_dated_grab(tmp_path, store):
+    store.import_legacy([("Sonarr", "Idx", 1, 0)], {"Sonarr": "2099-01-01T00:00:00Z"}, "x")
+    from statistarr.db import utc_now
+
+    now = utc_now()
+    store.record_grab("Sonarr", "a", "Idx", now, in_legacy=True)
+    assert totals(store, days=7) == {("Sonarr", "Idx"): (1, 0)}
+    assert sum(d["success"] for d in store.daily(days=7)) == 1
+    assert totals(store) == {("Sonarr", "Idx"): (1, 0)}  # already in the v2 totals
+
+
+def test_legacy_import_refuses_collected_database(tmp_path, store):
+    path = write_legacy(tmp_path)
+    store.record_grab("Sonarr", "x", "Idx", "2026-01-01T00:00:00Z")
+    with pytest.raises(LegacyImportError, match="already has stats"):
+        import_file(store, path)
+    assert not store.has_legacy()
+    assert store.get_cursor("Sonarr") is None
+
+
+def test_legacy_import_is_atomic(tmp_path, store):
+    path = write_legacy(tmp_path)
+    store.conn.execute(
+        "CREATE TRIGGER fail BEFORE INSERT ON meta BEGIN SELECT RAISE(ABORT, 'x'); END"
+    )
+    with pytest.raises(Exception, match="x"):
+        import_file(store, path)
+    store.conn.execute("DROP TRIGGER fail")
+    assert store.get_cursor("Sonarr") is None and not store.has_legacy()
+    assert auto_import(store, tmp_path) == 2  # retried on the next start
+
+
 def test_legacy_import_from_backup(tmp_path, store):
     (tmp_path / "backup").mkdir()
     write_legacy(tmp_path / "backup", "2026-01-01T00_00_00Z")
@@ -242,7 +309,7 @@ def test_tray_url_uses_loopback_for_wildcard(tmp_path):
 
     for host, expected in [
         ("0.0.0.0", "http://127.0.0.1:9797/"),
-        ("::", "http://127.0.0.1:9797/"),
+        ("::", "http://[::1]:9797/"),
         ("", "http://127.0.0.1:9797/"),
         ("192.168.1.5", "http://192.168.1.5:9797/"),
         ("::1", "http://[::1]:9797/"),

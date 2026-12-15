@@ -151,7 +151,23 @@ class Store:
             )
 
     # --- legacy import ---------------------------------------------------
-    def add_legacy_counts(self, rows: Iterable[tuple[str, str, int, int]]) -> None:
+    def has_collected(self) -> bool:
+        """True once any grab, untracked failure or legacy total is stored."""
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT EXISTS (SELECT 1 FROM grabs) OR EXISTS (SELECT 1 FROM untracked) "
+                "OR EXISTS (SELECT 1 FROM legacy_counts) AS n"
+            ).fetchone()
+        return bool(row["n"])
+
+    def import_legacy(
+        self, rows: Iterable[tuple[str, str, int, int]], last_dates: dict[str, str], source: str
+    ) -> None:
+        """Store imported totals, cursors and markers in one transaction.
+
+        An app's cursor is only set when it has none, so collection continues where
+        v2 stopped instead of counting its history twice.
+        """
         with self._lock, self.conn:
             self.conn.executemany(
                 "INSERT INTO legacy_counts (app, indexer, success, fail) VALUES (?, ?, ?, ?) "
@@ -159,20 +175,29 @@ class Store:
                 "success = success + excluded.success, fail = fail + excluded.fail",
                 rows,
             )
+            for app, last_date in last_dates.items():
+                self.conn.execute(
+                    "INSERT INTO cursors (app, last_date) VALUES (?, ?) "
+                    "ON CONFLICT(app) DO NOTHING",
+                    (app, last_date),
+                )
+                self.conn.execute(
+                    "INSERT INTO meta (key, value) VALUES (?, ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (f"legacy_until:{app}", last_date),
+                )
+            self.conn.execute(
+                "INSERT INTO meta (key, value) VALUES ('legacy_imported', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (source,),
+            )
 
     # --- stats ----------------------------------------------------------
-    def apps(self) -> list[str]:
-        with self._lock:
-            rows = self.conn.execute(
-                "SELECT app FROM grabs UNION SELECT app FROM legacy_counts "
-                "UNION SELECT app FROM cursors ORDER BY app"
-            ).fetchall()
-        return [r["app"] for r in rows]
-
     def counts(self, app: str | None = None, days: int | None = None) -> list[dict]:
         """Per (app, indexer) success/fail counts.
 
-        With ``days`` set, only grabs from that window count and legacy totals are left out.
+        With ``days`` set, only grabs from that window count and legacy totals are left out,
+        so grabs marked ``in_legacy`` count as themselves there.
         """
         since = None
         if days:
@@ -182,7 +207,7 @@ class Store:
             rows = self.conn.execute(
                 """
                 SELECT app, indexer,
-                       SUM(failed_at IS NULL AND in_legacy = 0) AS success,
+                       SUM(failed_at IS NULL AND (in_legacy = 0 OR :since IS NOT NULL)) AS success,
                        SUM(failed_at IS NOT NULL) AS fail,
                        SUM(failed_at IS NOT NULL AND in_legacy = 1) AS moved
                 FROM grabs
