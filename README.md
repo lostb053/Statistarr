@@ -77,6 +77,8 @@ statistarr sync          # fetch once and exit
 statistarr --data-dir /path/to/data serve
 ```
 
+`sync` is for when the service isn't running; while it runs, use **Sync now** in the web UI (or `POST /api/sync`) instead, so only one fetch writes to the data folder at a time.
+
 ---
 
 ## ⚙️ Configuration

@@ -41,21 +41,23 @@ def build_stats(
 ) -> dict:
     days = RANGES.get(range_key)
     rows = store.counts(app=app, days=days)
+    # Matched against the configured names alone, so the app or range filter can't change it.
+    # A row matches by its full name, its v2 form (cut at the first " ("), or its shown
+    # name against a configured name with " (Prowlarr)" dropped, so merged rows stay merged.
     redacted = {r.lower() for r in config.redacted}
+    redacted_shown = redacted | {display_name(r).lower() for r in config.redacted}
     aliases: dict[str, str] = {}
-    # Decide per shown name, so rows that merge under one name stay merged when redacted.
-    # The full name, the shown name, and v2's form (cut at the first " (") all match.
-    hidden: set[str] = set()
-    if redact:
-        for row in rows:
-            raw = row["indexer"]
-            name = display_name(raw)
-            if {raw.lower(), name.lower(), name.split(" (")[0].lower()} & redacted:
-                hidden.add(name)
+
+    def hidden(raw: str, name: str) -> bool:
+        return (
+            raw.lower() in redacted
+            or name.lower() in redacted_shown
+            or name.split(" (")[0].lower() in redacted
+        )
 
     def label(raw: str) -> str:
         name = display_name(raw)
-        if name in hidden:
+        if redact and hidden(raw, name):
             return aliases.setdefault(name, f"Redacted {len(aliases) + 1}")
         return name
 

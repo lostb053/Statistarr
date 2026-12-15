@@ -9,7 +9,13 @@ from fastapi.testclient import TestClient
 from statistarr.collector import Collector
 from statistarr.config import ConfigError, Instance, parse_config
 from statistarr.db import Store
-from statistarr.legacy import LegacyFileError, LegacyImportError, auto_import, import_file
+from statistarr.legacy import (
+    LegacyFileError,
+    LegacyImportError,
+    auto_import,
+    import_file,
+    legacy_files,
+)
 from statistarr.web import create_app
 
 EVENT_IDS = {1: "grabbed", 4: "downloadFailed"}
@@ -528,3 +534,29 @@ def test_cursor_never_moves_back(store):
     assert store.get_cursor("Sonarr") == "2026-01-02T00:00:00Z"
     store.set_cursor("Sonarr", "2026-01-03T00:00:00Z")
     assert store.get_cursor("Sonarr") == "2026-01-03T00:00:00Z"
+
+
+def test_newer_backup_beats_older_data_folder_file(tmp_path, store):
+    write_legacy(tmp_path, "2026-01-04T00_00_00Z")
+    (tmp_path / "backup").mkdir()
+    write_legacy(tmp_path / "backup", "2026-01-05T00_00_00Z")
+    write_legacy(tmp_path / "backup", "2026-01-04T00_00_00Z")
+    files = legacy_files(tmp_path)
+    assert [p.relative_to(tmp_path).as_posix() for p in files] == [
+        "backup/Stats 2026-01-05T00_00_00Z.json",
+        "Stats 2026-01-04T00_00_00Z.json",
+        "backup/Stats 2026-01-04T00_00_00Z.json",
+    ]
+
+
+def test_redaction_does_not_depend_on_filtered_rows(tmp_path, store):
+    # Only the plain "Hidden" row is in view (e.g. another app is filtered out)
+    arr = FakeArr()
+    arr.add("grabbed", "2026-01-01T00:00:00Z", "a", "Hidden")
+    arr.add("grabbed", "2026-01-01T00:00:00Z", "b", "Hidden (API)")
+    config = make_config(tmp_path, redacted=["Hidden (Prowlarr)"])
+    run_sync(config, store, arr)
+    app = create_app(config, store, Collector(config, store), run_scheduler=False)
+    with TestClient(app) as client:
+        data = client.get("/api/stats", params={"redact": "true"}).json()
+    assert {i["name"] for i in data["indexers"]} == {"Redacted 1", "Hidden (API)"}

@@ -21,12 +21,15 @@ STATS_NAME = re.compile(r"^Stats (?P<date>.+)\.json$")
 
 
 def legacy_files(data_dir: Path) -> list[Path]:
-    """Stats files to try: the data folder's newest first, then the backup folder's."""
+    """Stats files to try, newest first across the data and backup folders.
+
+    The name holds the date, so it sorts by date; on a tie the data folder's copy comes first.
+    """
     found: list[Path] = []
     for folder in (data_dir, data_dir / "backup"):
         if folder.is_dir():
-            found += sorted((p for p in folder.iterdir() if STATS_NAME.match(p.name)), reverse=True)
-    return found
+            found += [p for p in folder.iterdir() if STATS_NAME.match(p.name)]
+    return sorted(found, key=lambda p: p.name, reverse=True)  # stable: ties keep folder order
 
 
 class LegacyImportError(ValueError):
