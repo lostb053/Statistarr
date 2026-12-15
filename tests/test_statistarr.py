@@ -225,6 +225,16 @@ def test_legacy_import_and_continue(tmp_path, store):
     assert totals(store, days=100000) == {("Sonarr", "Idx"): (1, 1)}
 
 
+def test_failure_at_snapshot_date_is_not_replayed(tmp_path, store):
+    write_legacy(tmp_path)  # snapshot dated 2026-01-03T00:00:00Z, Idx 3 ok / 0 failed
+    auto_import(store, tmp_path)
+    arr = FakeArr()
+    arr.add("grabbed", "2026-01-02T00:00:00Z", "edge", "Idx")
+    arr.add("downloadFailed", "2026-01-03T00:00:00Z", "edge", message="x")  # v2 saw it
+    run_sync(make_config(tmp_path), store, arr)
+    assert totals(store)[("Sonarr", "Idx")] == (3, 0)
+
+
 def test_late_failure_finds_grab_behind_many_failures(tmp_path, store):
     write_legacy(tmp_path)
     auto_import(store, tmp_path)

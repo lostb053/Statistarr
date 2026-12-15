@@ -199,6 +199,10 @@ class Collector:
         for record in sorted(records, key=lambda r: r.get("date", "")):
             if record.get("eventType") == GRABBED:
                 self._store_grab(app, record, legacy_until)
+            elif legacy_until and record.get("date", "") <= legacy_until:
+                # v2 already handled failures up to its snapshot date (its cutoff was
+                # inclusive); replaying one would count it twice
+                continue
             elif record.get("downloadId"):
                 await self._store_failure(app, record, client, legacy_until)
         newest = max(r.get("date", "") for r in records)

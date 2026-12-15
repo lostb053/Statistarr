@@ -139,11 +139,13 @@ def create_app(
 
     @app.post("/api/sync", status_code=202)
     async def sync_now() -> dict:
-        if not collector.state.running:
-            task = asyncio.create_task(collector.sync_all())
-            background.add(task)
-            task.add_done_callback(background.discard)
-        return {"started": True}
+        """Start a fetch; ``started`` is false when one is already running."""
+        if collector.state.running:
+            return {"started": False, "running": True}
+        task = asyncio.create_task(collector.sync_all())
+        background.add(task)
+        task.add_done_callback(background.discard)
+        return {"started": True, "running": True}
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
