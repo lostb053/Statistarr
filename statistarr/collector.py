@@ -195,8 +195,10 @@ class Collector:
         if not records:
             return 0
         legacy_until = self.store.get_meta(f"legacy_until:{app}")
-        # Oldest first, so a grab is stored before its failure
-        for record in sorted(records, key=lambda r: r.get("date", "")):
+        # Oldest first, and grabs before failures at the same time, so a grab is
+        # always stored before its failure
+        ordered = sorted(records, key=lambda r: (r.get("date", ""), r.get("eventType") != GRABBED))
+        for record in ordered:
             if record.get("eventType") == GRABBED:
                 self._store_grab(app, record, legacy_until)
             elif legacy_until and record.get("date", "") <= legacy_until:

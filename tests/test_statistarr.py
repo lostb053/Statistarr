@@ -249,6 +249,18 @@ def test_grab_and_failure_at_snapshot_date(tmp_path, store):
     assert totals(store, days=100000) == {("Sonarr", "Idx"): (0, 1)}
 
 
+def test_failure_listed_before_its_grab_at_snapshot_date(tmp_path, store):
+    write_legacy(tmp_path)
+    auto_import(store, tmp_path)
+    arr = FakeArr()
+    arr.add("downloadFailed", "2026-01-03T00:00:00Z", "both", message="x")
+    arr.add("grabbed", "2026-01-03T00:00:00Z", "both", "Idx")
+    arr.add("grabbed", "2026-01-04T00:00:00Z", "newer", "Idx")
+    run_sync(make_config(tmp_path), store, arr)
+    assert totals(store)[("Sonarr", "Idx")] == (4, 0)
+    assert totals(store, days=100000) == {("Sonarr", "Idx"): (1, 1)}
+
+
 def test_late_failure_finds_grab_behind_many_failures(tmp_path, store):
     write_legacy(tmp_path)
     auto_import(store, tmp_path)
